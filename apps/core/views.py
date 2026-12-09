@@ -1,0 +1,70 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
+from django.shortcuts import render
+from django.templatetags.static import static
+from django.views.decorators.cache import cache_control
+
+from apps.booking.models import Ruangan
+from apps.booking.services import BookingService
+
+from . import waktu
+from .kalender import GridRuangan
+
+
+@login_required
+def beranda(request):
+    """Dashboard: kalender ruangan per hari (seperti tampilan Google Calendar)."""
+    try:
+        tanggal = waktu.parse_tanggal(request.GET["tanggal"]) if request.GET.get("tanggal") else waktu.hari_ini()
+    except ValueError:
+        tanggal = waktu.hari_ini()
+    gedung_semua = list(Ruangan.objects.filter(aktif=True).values_list("gedung", flat=True).distinct().order_by("gedung"))
+    gedung = request.GET.get("gedung", "")
+    ruangan = Ruangan.objects.filter(aktif=True).order_by("gedung", "nama")
+    if gedung:
+        ruangan = ruangan.filter(gedung=gedung)
+    ruangan = list(ruangan)
+    booking = BookingService.booking_harian(tanggal, [r.pk for r in ruangan])
+    grid = GridRuangan(tanggal, ruangan, booking, request.user.boleh_booking_ruangan())
+    return render(request, "core/beranda.html", {
+        "tanggal": tanggal, "hari": waktu.hari_dari(tanggal), "tanggal_panjang": waktu.tanggal_panjang(tanggal),
+        "kemarin": tanggal - timedelta(days=1), "besok": tanggal + timedelta(days=1),
+        "hari_ini": waktu.hari_ini(), "gedung": gedung, "gedung_semua": gedung_semua,
+        **grid.konteks(),
+    })
+
+
+@cache_control(max_age=3600)
+def manifest(request):
+    import json
+
+    data = {
+        "name": settings.APP_NAME, "short_name": settings.APP_NAME,
+        "description": "Jadwal dan booking ruangan kampus",
+        "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any",
+        "background_color": "#ffffff", "theme_color": "#1f6feb", "lang": "id",
+        "icons": [
+            {"src": static("img/ikon-192.png"), "sizes": "192x192", "type": "image/png"},
+            {"src": static("img/ikon-512.png"), "sizes": "512x512", "type": "image/png"},
+            {"src": static("img/ikon-maskable-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+    return HttpResponse(json.dumps(data), content_type="application/manifest+json")
+
+
+def service_worker(request):
+    """Service worker harus dilayani dari root supaya scope-nya seluruh aplikasi."""
+    path = settings.BASE_DIR / "static" / "js" / "sw.js"
+    isi = path.read_text(encoding="utf-8").replace("__VERSI__", settings.APP_VERSION)
+    isi = isi.replace("__OFFLINE__", "/offline/")
+    resp = HttpResponse(isi, content_type="application/javascript")
+    resp["Cache-Control"] = "no-cache"
+    resp["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+def offline(request):
+    return render(request, "core/offline.html")

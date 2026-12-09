@@ -1,0 +1,64 @@
+{% load static ui %}<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6feb">
+  <title>{% block judul %}{% endblock %} · {{ APP_NAME }}</title>
+  <link rel="manifest" href="{% url 'manifest' %}">
+  <link rel="icon" href="{% static 'img/favicon-32.png' %}" sizes="32x32">
+  <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ APP_NAME }}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+{% block tubuh %}
+<header class="atas">
+  <a class="merek" href="{% url 'core:beranda' %}"><img src="{% static 'img/logo-64.png' %}" alt=""> <span>{{ APP_NAME }}</span></a>
+  <div class="kanan">
+    <a href="{% url 'akun:profil' %}" title="Profil"><span class="avatar">{{ user.inisial }}</span></a>
+  </div>
+</header>
+
+<aside class="samping">
+  <nav class="menu-samping">
+    {% for m in menu_utama %}
+      <a href="{% url m.url_name %}" class="{% if m|menu_aktif:request %}aktif{% endif %}">{% ikon m.ikon %} {{ m.label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="bawah-samping">
+    <div class="redup" style="padding:.5rem .75rem;font-size:.85rem">{{ user.nama }}<br><small>{{ user.nama_role }}</small></div>
+    <form method="post" action="{% url 'akun:logout' %}" class="menu-samping">{% csrf_token %}
+      <button type="submit" class="tombol garis penuh">{% ikon "keluar" %} Keluar</button>
+    </form>
+  </div>
+</aside>
+
+<div class="halaman">
+  <main class="isi">
+    {% if messages %}<ul class="pesan">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+    {% block isi %}{% endblock %}
+  </main>
+</div>
+
+<nav class="bawah" aria-label="Menu utama">
+  {% for m in menu_utama|slice:":4" %}
+    <a href="{% url m.url_name %}" class="{% if m|menu_aktif:request %}aktif{% endif %}">{% ikon m.ikon %}<span>{{ m.label }}</span></a>
+  {% endfor %}
+  <button type="button" id="tombol-laci">{% ikon "menu" %}<span>Lainnya</span></button>
+</nav>
+<div class="laci" id="laci">
+  <nav>
+    {% for m in menu_utama %}
+      <a href="{% url m.url_name %}" class="{% if m|menu_aktif:request %}aktif{% endif %}">{% ikon m.ikon %} {{ m.label }}</a>
+    {% endfor %}
+    <form method="post" action="{% url 'akun:logout' %}">{% csrf_token %}
+      <button type="submit" class="tombol garis penuh" style="margin-top:.5rem">{% ikon "keluar" %} Keluar</button>
+    </form>
+  </nav>
+</div>
+{% endblock %}
+<script src="{% static 'js/app.js' %}" defer></script>
+</body>
+</html>

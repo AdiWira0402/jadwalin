@@ -1,0 +1,14 @@
+{# Variabel: fmt (class FormatCsv) #}
+<details class="bantuan"><summary title="Format CSV">?</summary><div class="isi-bantuan">
+  <b>{{ fmt.nama_file }}</b><br>
+  Kolom: <code>{{ fmt.kolom|join:"," }},aksi</code><br>
+  Contoh: <code>{{ fmt.contoh }}</code><br>
+  Kunci pencocokan: <b>{{ fmt.kunci }}</b>.<br>
+  <ul style="padding-left:1.1rem;margin:.4rem 0">
+    <li>Kunci sudah ada = data <b>diperbarui</b>{% if not fmt.bisa_ubah %} (khusus file ini: dilewati){% endif %}.</li>
+    <li>Kunci belum ada = data <b>baru</b>.</li>
+    <li>Kolom <code>aksi</code> diisi <code>HAPUS</code> = data <b>dihapus</b>.</li>
+  </ul>
+  {% if fmt.catatan %}{{ fmt.catatan }}<br>{% endif %}
+  Pemisah boleh koma atau titik koma (Excel Indonesia). Semua baris dicek dulu; kalau ada yang salah, tidak ada yang disimpan.
+</div></details>

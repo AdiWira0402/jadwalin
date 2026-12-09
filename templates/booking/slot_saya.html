@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Slot Konsultasi{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Slot Konsultasi</h1></div>
+<details class="kartu" {% if form.errors %}open{% endif %}>
+  <summary class="tombol">{% ikon "plus" %} Buka slot baru</summary>
+  <form method="post" style="margin-top:1rem">{% csrf_token %}
+    {% include "_galat_form.html" %}
+    <div class="bidang"><label for="id_tanggal">Tanggal</label>
+      <div class="tanggal-hari">{{ form.tanggal }}<span class="hari-kotak" id="id_tanggal-hari">-</span></div>
+      {% for e in form.tanggal.errors %}<div class="galat">{{ e }}</div>{% endfor %}</div>
+    <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
+    {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
+    <div class="baris-2">{% with f=form.kuota %}{% include "_bidang.html" %}{% endwith %}{% with f=form.lokasi %}{% include "_bidang.html" %}{% endwith %}</div>
+    {% with f=form.kode_akses %}{% include "_bidang.html" %}{% endwith %}
+    <button class="tombol" type="submit">Simpan slot</button>
+  </form>
+</details>
+<nav class="tab"><a href="?" class="{% if not lama %}aktif{% endif %}">Akan datang</a><a href="?lama=1" class="{% if lama %}aktif{% endif %}">Sudah lewat</a></nav>
+{% if slots %}
+<div class="daftar dua">
+{% for s in slots %}
+  <div class="item konsultasi">
+    <div class="atas-item"><a class="judul-item" href="{% url 'booking:slot_detail' s.pk %}">{{ s.tanggal|date:"l, d-m-Y" }} · {{ s.jam_mulai|time:"H.i" }}-{{ s.jam_selesai|time:"H.i" }}</a>
+      <span class="lencana">{{ s.terisi }}/{{ s.kuota }}{% if s.antre %} · antre {{ s.antre }}{% endif %}</span></div>
+    <div class="meta"><span>{% ikon "lokasi" %}{{ s.lokasi }}</span><span>{{ s.mata_kuliah.nama|default:"Semua kelas yang diampu" }}</span>{% if s.kode_akses %}<span>{% ikon "kunci" %}Kode: {{ s.kode_akses }}</span>{% endif %}</div>
+    <div class="aksi-item"><a class="tombol garis kecil" href="{% url 'booking:slot_detail' s.pk %}">Lihat peserta</a></div>
+  </div>
+{% endfor %}
+</div>
+{% else %}<div class="kosong">Belum ada slot.</div>{% endif %}
+{% endblock %}

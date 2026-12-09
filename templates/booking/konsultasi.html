@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Konsultasi{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Konsultasi Dosen</h1></div>
+<nav class="tab">
+  <a href="?" class="{% if hanya_pengampu %}aktif{% endif %}">Dosen pengampu kelasku</a>
+  <a href="?semua=1" class="{% if not hanya_pengampu %}aktif{% endif %}">Semua dosen</a>
+</nav>
+<form method="get" class="saringan">{% if not hanya_pengampu %}<input type="hidden" name="semua" value="1">{% endif %}
+  <div class="cari">{% ikon "search" %}<input name="q" value="{{ request.GET.q }}" placeholder="Cari dosen, mata kuliah, lokasi..."></div></form>
+{% if slots %}
+<div class="daftar dua">
+{% for s in slots %}
+  <div class="item konsultasi{% if s.lewat %} mati{% endif %}">
+    <div class="atas-item"><span class="judul-item">{{ s.dosen.nama }}</span>
+      <span class="lencana {% if s.penuh %}menunggu{% else %}aktif{% endif %}">{{ s.terisi }}/{{ s.kuota }}{% if s.antre %} · antre {{ s.antre }}{% endif %}</span></div>
+    <div class="meta">
+      <span>{% ikon "calendar" %}{{ s.tanggal|date:"l, d-m-Y" }}</span>
+      <span>{% ikon "clock" %}{{ s.jam_mulai|time:"H.i" }}-{{ s.jam_selesai|time:"H.i" }}</span>
+      <span>{% ikon "lokasi" %}{{ s.lokasi }}</span>
+      {% if s.mata_kuliah %}<span>{{ s.mata_kuliah.nama }}</span>{% endif %}
+    </div>
+    {% if s.sudah_ambil %}<span class="lencana biru">Sudah kamu ambil, lihat di Riwayat</span>
+    {% elif not s.lewat %}
+    <form method="post" action="{% url 'booking:ambil_slot' s.pk %}" class="aksi-item">{% csrf_token %}
+      {% if not hanya_pengampu %}<input type="hidden" name="semua" value="1">{% endif %}
+      <input name="keperluan" placeholder="Topik konsultasi (opsional)" maxlength="200" style="flex:1 1 100%">
+      {% if s.butuh_kode %}<input name="kode_akses" placeholder="Kode akses dari dosen" required style="flex:1 1 100%">{% endif %}
+      {% if s.penuh %}<button class="tombol garis kecil" name="antre" value="1">Antre</button>
+      {% else %}<button class="tombol kecil">Ambil slot</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+{% else %}<div class="kosong">Belum ada slot konsultasi{% if hanya_pengampu %} dari dosen pengampu kelasmu. Coba tab "Semua dosen"{% endif %}.</div>{% endif %}
+{% endblock %}

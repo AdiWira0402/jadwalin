@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Profil{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Profil Saya</h1></div>
+<div class="profil-grid">
+  <section class="kartu">
+    <div class="kartu-nama" style="margin-bottom:1rem">
+      <span class="avatar besar">{{ user.inisial }}</span>
+      <div><h2 style="margin:0">{{ user.nama }}</h2><span class="lencana biru">{{ user.nama_role }}</span></div>
+    </div>
+    <h3>{% ikon "user" %} Identitas</h3>
+    <dl class="info">{% for label, nilai in info %}<dt>{{ label }}</dt><dd>{{ nilai }}</dd>{% endfor %}
+      {% if user.email %}<dt>Email</dt><dd>{{ user.email }}</dd>{% endif %}</dl>
+  </section>
+
+  <section class="kartu">
+    <h3>{% ikon "calendar" %} {% if user.role == "DOSEN" %}Mata kuliah yang diampu{% else %}Mata kuliah terkait{% endif %}</h3>
+    {% if mk_terkait %}
+      <ul class="mk-daftar">
+      {% for mk, ket in mk_terkait %}
+        <li><b>{{ mk.nama }}</b> <small class="redup">{{ mk.kode }} · {{ mk.sks }} SKS</small><br>
+          <small>{% if user.role == "DOSEN" %}Kelas {{ ket.nama_tampil }}{% else %}Dosen: {{ ket }}{% endif %}</small></li>
+      {% endfor %}
+      </ul>
+    {% else %}<p class="redup">Belum ada data mata kuliah.</p>{% endif %}
+  </section>
+
+  <section class="kartu">
+    <h3>{% ikon "kunci" %} Keamanan</h3>
+    <p class="redup">Gunakan password minimal 8 karakter yang tidak mudah ditebak.</p>
+    <details {% if buka_password %}open{% endif %}>
+      <summary class="tombol garis">Ganti password</summary>
+      <form method="post" style="margin-top:1rem">{% csrf_token %}
+        {% include "_galat_form.html" %}
+        {% for f in form %}{% include "_bidang.html" %}{% endfor %}
+        <button class="tombol" type="submit">Simpan password</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="kartu">
+    <h3>{% ikon "info" %} Tentang aplikasi</h3>
+    <dl class="info"><dt>Aplikasi</dt><dd>{{ APP_NAME }}</dd><dt>Versi</dt><dd>{{ APP_VERSION }}</dd>
+      <dt>Pasang di HP</dt><dd>Buka menu browser, pilih "Tambahkan ke layar utama" / "Install app".</dd></dl>
+  </section>
+</div>
+{% endblock %}

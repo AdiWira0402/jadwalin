@@ -1,0 +1,61 @@
+kode,nama,sks
+PTI101,Algoritma dan Pemrograman,3
+PTI102,Pengantar Teknologi Informasi,2
+PTI103,Matematika Diskrit,3
+PTI104,Pengantar Pendidikan,2
+PTI301,Pemrograman Berbasis Objek,3
+PTI302,Struktur Data,3
+PTI303,Basis Data,3
+PTI304,Strategi Pembelajaran TIK,2
+PTI501,Pemrograman Web,3
+PTI502,Rekayasa Perangkat Lunak,3
+PTI503,Jaringan Komputer,3
+PTI504,Media Pembelajaran Interaktif,2
+SI101,Konsep Sistem Informasi,3
+SI102,Algoritma dan Pemrograman,3
+SI103,Pengantar Manajemen,2
+SI104,Matematika Dasar,3
+SI301,Analisis dan Perancangan Sistem,3
+SI302,Pemrograman Berbasis Objek,3
+SI303,Basis Data,3
+SI304,Statistika,3
+SI501,Manajemen Proyek SI,3
+SI502,Sistem Pendukung Keputusan,3
+SI503,E-Business,3
+SI504,Audit Sistem Informasi,3
+ILKOM101,Algoritma dan Pemrograman,3
+ILKOM102,Kalkulus,3
+ILKOM103,Logika Informatika,3
+ILKOM104,Pengantar Ilmu Komputer,2
+ILKOM301,Pemrograman Berbasis Objek,3
+ILKOM302,Struktur Data,3
+ILKOM303,Aljabar Linear,3
+ILKOM304,Sistem Operasi,3
+ILKOM501,Kecerdasan Buatan,3
+ILKOM502,Grafika Komputer,3
+ILKOM503,Komputasi Paralel,3
+ILKOM504,Pembelajaran Mesin,3
+TRPL101,Dasar Pemrograman,3
+TRPL102,Aplikasi Perkantoran,3
+TRPL103,Pengantar Akuntansi,2
+TRPL104,Bahasa Inggris,2
+TRPL301,Pemrograman Visual,3
+TRPL302,Basis Data,3
+TRPL303,Desain Web,3
+TRPL304,Sistem Informasi Manajemen,3
+TRPL501,Pemrograman Mobile,3
+TRPL502,Proyek Sistem Informasi,3
+TRPL503,Jaringan Komputer,3
+TRPL504,Kewirausahaan,2
+PTE101,Rangkaian Listrik I,3
+PTE102,Fisika Dasar,3
+PTE103,Gambar Teknik,3
+PTE104,Pengantar Pendidikan,2
+PTE301,Elektronika Analog,3
+PTE302,Rangkaian Listrik II,3
+PTE303,Mikroprosesor,3
+PTE304,Strategi Pembelajaran Kejuruan,2
+PTE501,Sistem Kendali,3
+PTE502,Instalasi Listrik,3
+PTE503,Mesin Listrik,3
+PTE504,Media Pembelajaran Kejuruan,2

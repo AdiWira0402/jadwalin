@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Cari Ruang Kosong{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Cari Ruang Kosong</h1></div>
+<form method="get" class="kartu">
+  <div class="bidang"><label for="id_tanggal">Tanggal</label>
+    <div class="tanggal-hari">{{ form.tanggal }}<span class="hari-kotak" id="id_tanggal-hari">-</span></div>
+    {% for e in form.tanggal.errors %}<div class="galat">{{ e }}</div>{% endfor %}</div>
+  <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-2">{% with f=form.kapasitas %}{% include "_bidang.html" %}{% endwith %}{% with f=form.gedung %}{% include "_bidang.html" %}{% endwith %}</div>
+  <button class="tombol penuh" type="submit">{% ikon "search" %} Cari</button>
+</form>
+{% if hasil is not None %}
+  <h2>{{ hasil|length }} ruangan kosong</h2>
+  {% if hasil %}
+  <div class="daftar dua">
+    {% for r in hasil %}
+    <div class="item">
+      <div class="atas-item"><span class="judul-item">{{ r.nama }}</span><span class="lencana">{{ r.kapasitas }} orang</span></div>
+      <div class="meta"><span>{% ikon "lokasi" %}{{ r.gedung }}</span>{% if r.fasilitas %}<span>{{ r.fasilitas }}</span>{% endif %}</div>
+      <div class="aksi-item"><a class="tombol kecil" href="{% url 'booking:baru' %}?ruangan={{ r.pk }}&tanggal={{ form.cleaned_data.tanggal|date:'Y-m-d' }}&jam_mulai={{ form.cleaned_data.jam_mulai|time:'H:i' }}&jam_selesai={{ form.cleaned_data.jam_selesai|time:'H:i' }}">Booking ruangan ini</a></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<div class="kosong">Tidak ada ruangan kosong di jam itu. Coba jam lain atau kurangi kapasitas.</div>{% endif %}
+{% endif %}
+{% endblock %}

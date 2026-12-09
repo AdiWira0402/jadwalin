@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Detail Booking{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><a class="tombol garis ikon-saja" href="{% url 'booking:riwayat' %}" title="Kembali">{% ikon "kiri" %}</a><h1>Detail Booking</h1></div>
+<section class="kartu" style="max-width:640px">
+  <div class="atas-item" style="display:flex;justify-content:space-between;gap:.5rem">
+    <h2 style="margin:0">{{ b.keperluan }}</h2><span class="lencana {{ b.kelas_css }}">{{ b.status_tampil }}</span></div>
+  <dl class="info" style="margin-top:1rem">
+    <dt>{{ resource.label_jenis }}</dt><dd>{{ resource.nama }}{% if resource.gedung %} · {{ resource.gedung }}{% endif %}</dd>
+    <dt>Tanggal</dt><dd>{{ b.hari }}, {{ b.tanggal|date:"d-m-Y" }}</dd>
+    <dt>Waktu</dt><dd>{{ b.jam_mulai|time:"H.i" }} - {{ b.jam_selesai|time:"H.i" }}</dd>
+    <dt>Jenis</dt><dd>{{ b.get_jenis_display }}</dd>
+    {% if b.mata_kuliah %}<dt>Mata kuliah</dt><dd>{{ b.mata_kuliah.nama }}</dd>{% endif %}
+    <dt>Dipakai oleh</dt><dd>{{ b.pemakai_tampil }}</dd>
+    <dt>Dibooking oleh</dt><dd>{{ b.user.nama }}</dd>
+    {% if b.status == "ANTRE" %}<dt>Antrean</dt><dd>Nomor {{ b.posisi_antrean }}</dd>{% endif %}
+    {% if b.catatan %}<dt>Catatan</dt><dd>{{ b.catatan }}</dd>{% endif %}
+    <dt>Dibuat</dt><dd>{{ b.dibuat_pada|date:"d-m-Y H.i" }}</dd>
+  </dl>
+  {% if boleh_batal %}
+  <form method="post" action="{% url 'booking:batal' b.pk %}" style="margin-top:1rem" data-konfirmasi="Batalkan booking ini?">{% csrf_token %}
+    <input type="hidden" name="next" value="{% url 'booking:riwayat' %}">
+    <div class="bidang"><label for="alasan">Alasan (opsional)</label><input id="alasan" name="alasan" maxlength="200"></div>
+    <button class="tombol bahaya" type="submit">{% ikon "x" %} {% if b.jenis == "TETAP" %}Batalkan pertemuan ini{% else %}Batalkan booking{% endif %}</button>
+  </form>
+  {% endif %}
+  {% if b.jadwal_tetap and b.jadwal_tetap.status != "DIBATALKAN" %}{% if user.adalah_admin or b.jadwal_tetap.pemohon_id == user.pk %}
+  <form method="post" action="{% url 'booking:batal_sisa' b.jadwal_tetap.pk %}" style="margin-top:.5rem" data-konfirmasi="Batalkan SEMUA pertemuan berikutnya dari jadwal ini?">{% csrf_token %}
+    <input type="hidden" name="next" value="{% url 'booking:riwayat' %}">
+    <button class="tombol bahaya" type="submit">Batalkan sisa jadwal tetap</button></form>
+  {% endif %}{% endif %}
+  {% if user.adalah_admin %}
+  <form method="post" action="{% url 'booking:hapus' b.pk %}" style="margin-top:.5rem" data-konfirmasi="Hapus permanen? Data tidak bisa dikembalikan.">{% csrf_token %}
+    <input type="hidden" name="next" value="{% url 'booking:riwayat' %}">
+    <button class="tombol bahaya kecil" type="submit">{% ikon "sampah" %} Hapus permanen (salah input)</button></form>
+  {% endif %}
+</section>
+{% endblock %}

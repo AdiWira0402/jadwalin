@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Jadwal Ruang{% endblock %}
+{% block isi %}
+<div class="kepala-hal">
+  <h1>Jadwal Ruang</h1>
+  {% if user.boleh_booking_ruangan %}<div class="aksi"><a class="tombol" href="{% url 'booking:baru' %}?tanggal={{ tanggal|date:'Y-m-d' }}">{% ikon "plus" %} Booking</a></div>{% endif %}
+</div>
+<form method="get" class="nav-dashboard" data-otomatis>
+  <a class="tombol garis ikon-saja" href="?tanggal={{ kemarin|date:'Y-m-d' }}&gedung={{ gedung|urlencode }}" title="Hari sebelumnya">{% ikon "kiri" %}</a>
+  <span class="tanggal-hari">
+    <input type="date" id="tgl-dashboard" name="tanggal" value="{{ tanggal|date:'Y-m-d' }}" data-hari aria-label="Tanggal">
+    <span class="hari-kotak" id="tgl-dashboard-hari">{{ hari }}</span>
+  </span>
+  <a class="tombol garis ikon-saja" href="?tanggal={{ besok|date:'Y-m-d' }}&gedung={{ gedung|urlencode }}" title="Hari berikutnya">{% ikon "kanan" %}</a>
+  <div class="baris-bawah">
+    <select name="gedung" aria-label="Gedung">
+      <option value="">Semua gedung</option>
+      {% for g in gedung_semua %}<option value="{{ g }}" {% if g == gedung %}selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+    {% if tanggal != hari_ini %}<a class="tombol garis" href="?gedung={{ gedung|urlencode }}">Hari ini</a>{% endif %}
+  </div>
+</form>
+<p class="redup" style="margin:0">{{ tanggal_panjang }}{% if user.boleh_booking_ruangan %} · area putih = kosong, ketuk untuk booking{% endif %}</p>
+{% if kolom %}
+  {% include "_grid.html" %}
+{% else %}
+  <div class="kosong">Belum ada ruangan. {% if user.adalah_admin %}<a href="{% url 'master:daftar' 'ruangan' %}">Tambah ruangan</a>{% endif %}</div>
+{% endif %}
+{% endblock %}

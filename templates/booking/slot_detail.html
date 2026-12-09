@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Peserta Konsultasi{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><a class="tombol garis ikon-saja" href="{% url 'booking:slot_saya' %}">{% ikon "kiri" %}</a><h1>Peserta Konsultasi</h1>
+  <div class="aksi"><form method="post" action="{% url 'booking:slot_hapus' slot.pk %}" data-konfirmasi="Hapus slot ini beserta semua pesertanya?">{% csrf_token %}<button class="tombol bahaya kecil">{% ikon "sampah" %} Hapus slot</button></form></div></div>
+<p>{{ slot.tanggal|date:"l, d-m-Y" }} · {{ slot.jam_mulai|time:"H.i" }}-{{ slot.jam_selesai|time:"H.i" }} · {{ slot.lokasi }} · kuota {{ slot.kuota }}</p>
+{% if peserta %}
+<div class="tabel-wadah"><table class="tabel responsif">
+  <thead><tr><th>#</th><th>Nama</th><th>NIM</th><th>Kelas</th><th>Topik</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for b in peserta %}<tr class="{% if b.kelas_css == 'mati' %}mati{% endif %}">
+    <td data-label="Urutan">{{ forloop.counter }}</td><td data-label="Nama">{{ b.user.nama }}</td><td data-label="NIM">{{ b.user.nomor_induk }}</td>
+    <td data-label="Kelas">{{ b.user.kelas.nama_tampil|default:"-" }}</td><td data-label="Topik">{{ b.keperluan }}</td>
+    <td data-label="Status"><span class="lencana {{ b.kelas_css }}">{{ b.status_tampil }}{% if b.status == "ANTRE" %} #{{ b.posisi_antrean }}{% endif %}</span></td>
+    <td class="aksi-baris">{% if b.bisa_dibatalkan %}<form method="post" action="{% url 'booking:batal' b.pk %}" data-konfirmasi="Batalkan peserta ini?">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="tombol bahaya kecil">Batalkan</button></form>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="kosong">Belum ada peserta.</div>{% endif %}
+{% endblock %}

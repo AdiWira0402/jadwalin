@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block judul %}{{ kode }}{% endblock %}
+{% block tubuh %}{% load static %}
+<div class="layar-login"><div class="kotak-login kartu" style="text-align:center">
+<img src="{% static 'img/logo-64.png' %}" alt="" width="64" height="64">
+<h1>{{ kode }}</h1><p>{{ pesan }}</p><a class="tombol" href="/">Kembali ke beranda</a>
+</div></div>
+{% endblock %}

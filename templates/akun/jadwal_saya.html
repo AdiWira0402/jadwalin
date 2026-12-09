@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Jadwal Saya{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Jadwal Saya</h1></div>
+<div class="navigasi-tgl">
+  <a class="tombol garis ikon-saja" href="?minggu={{ minggu_lalu|date:'Y-m-d' }}" title="Minggu lalu">{% ikon "kiri" %}</a>
+  <span class="tgl-besar">{{ judul_minggu }}</span>
+  <a class="tombol garis ikon-saja" href="?minggu={{ minggu_depan|date:'Y-m-d' }}" title="Minggu depan">{% ikon "kanan" %}</a>
+  {% if not ini_minggu_ini %}<a class="tombol garis kecil" href="?">Minggu ini</a>{% endif %}
+</div>
+<p class="redup" style="margin:0">
+  {% if user.role == "DOSEN" %}Kelas, mata kuliah, dan ruangan yang kamu ampu, plus slot konsultasimu.
+  {% elif user.role == "ORGANISASI" %}Booking ruangan organisasimu.
+  {% else %}Mata kuliah dan ruangan kelasmu, plus konsultasi dan booking milikmu.{% endif %}
+</p>
+{% with kelas_kalender="mingguan" %}{% include "_grid.html" %}{% endwith %}
+{% endblock %}

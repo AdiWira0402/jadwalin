@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Booking Ruang{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Booking Ruang</h1></div>
+{{ sesi|json_script:"data-sesi" }}
+<form method="post" class="kartu" style="max-width:760px">{% csrf_token %}
+  {% include "_galat_form.html" %}
+  {% if tawar_antre %}
+    <div class="pesan"><li class="warning"><div><b>Slot sudah terisi.</b> {{ tawar_antre }}<br>
+      Mau masuk antrean? Kalau booking di depanmu batal, booking-mu otomatis aktif (siapa cepat dia dapat).
+      <div style="margin-top:.6rem;display:flex;gap:.5rem;flex-wrap:wrap">
+        <button class="tombol kecil" type="submit" name="antre" value="True">Ya, masuk antrean</button>
+        <a class="tombol garis kecil" href="{% url 'booking:cari' %}">Cari ruang lain</a></div></div></li></div>
+  {% endif %}
+
+  <h3>Ruangan dan waktu</h3>
+  {% with f=form.ruangan %}{% include "_bidang.html" %}{% endwith %}
+  <div class="bidang"><label for="id_tanggal">Tanggal</label>
+    <div class="tanggal-hari">{{ form.tanggal }}<span class="hari-kotak" id="id_tanggal-hari">{{ form.hari|default:"-" }}</span></div>
+    {% for e in form.tanggal.errors %}<div class="galat">{{ e }}</div>{% endfor %}</div>
+  <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
+  {% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}
+
+  <h3>Keperluan</h3>
+  {% with f=form.keperluan %}{% include "_bidang.html" %}{% endwith %}
+  {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
+
+  <h3>Dipakai oleh</h3>
+  <p class="redup" style="font-size:.85rem">Supaya orang lain tahu siapa yang memakai ruangan, walau tidak kenal pemesannya.</p>
+  {% with f=form.pemakai_tipe %}{% include "_bidang.html" %}{% endwith %}
+  <div data-tampil-jika="pemakai_tipe=KELAS">{% with f=form.pemakai_kelas %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div data-tampil-jika="pemakai_tipe=ORGANISASI|UMUM">{% with f=form.pemakai_nama %}{% include "_bidang.html" %}{% endwith %}</div>
+
+  {% if form.bisa_berulang %}
+    <h3>Pengulangan</h3>
+    {% with f=form.pengulangan %}{% include "_bidang.html" %}{% endwith %}
+    <div class="panel-lipat" data-tampil-jika="pengulangan=BERULANG">
+      <div class="baris-2">{% with f=form.jumlah_minggu %}{% include "_bidang.html" %}{% endwith %}
+        <div class="bidang" style="align-self:end">{% with f=form.ikut_semester %}{% include "_bidang.html" %}{% endwith %}</div></div>
+      <p class="redup" style="margin:0;font-size:.85rem">Tanggal libur otomatis dilewati. Kalau ada satu minggu yang bentrok, tidak ada yang disimpan.
+        {% if user.butuh_persetujuan_jadwal_tetap %}<b>Jadwal tetap dari korti perlu disetujui admin</b> (slot langsung ditahan).{% endif %}</p>
+    </div>
+  {% endif %}
+  <button class="tombol penuh" type="submit">{% ikon "cek" %} Booking sekarang</button>
+</form>
+{% endblock %}

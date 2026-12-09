@@ -1,0 +1,28 @@
+{% load l10n %}{% localize off %}
+{# Kalender jam. Variabel: kolom, jam, tinggi, px_per_menit, jam_buka, garis_now, legenda #}
+<div class="legenda">{% for kode, label in legenda %}<span><i class="{{ kode }}"></i>{{ label }}</span>{% endfor %}</div>
+<div class="kalender {{ kelas_kalender }}" data-ppm="{{ px_per_menit }}" data-buka="{{ jam_buka }}">
+  <div class="kal-grid" style="--n-kolom: {{ kolom|length }}">
+    <div class="kal-kepala sudut"><small class="redup">Jam</small></div>
+    {% for k in kolom %}
+      <div class="kal-kepala{% if k.tanda %} tanda{% endif %}" title="{{ k.judul }} {{ k.sub }}"><b>{{ k.judul }}</b><small class="redup">{{ k.sub }}</small></div>
+    {% endfor %}
+    <div class="kal-jam" style="height: {{ tinggi }}px">
+      {% for j in jam %}<span style="top: {{ j.top }}px">{{ j.label }}</span>{% endfor %}
+    </div>
+    {% for k in kolom %}
+      <div class="kal-kolom{% if k.url_klik %} bisa-klik{% endif %}{% if k.tanda %} tanda{% endif %}" style="height: {{ tinggi }}px"
+           {% if k.url_klik %}data-url="{{ k.url_klik }}" title="Klik area kosong untuk booking"{% endif %}>
+        {% if k.url_klik %}<div class="petunjuk-klik"></div>{% endif %}
+        {% for b in k.blok %}
+          <a class="blok {{ b.jenis }}" href="{{ b.url }}" style="top: {{ b.top }}px; height: {{ b.tinggi }}px; left: {{ b.kiri }}%; width: calc({{ b.lebar }}% - 4px)"
+             title="{{ b.judul }}{% for x in b.baris %} · {{ x }}{% endfor %}">
+            <b>{{ b.judul }}</b>{% for x in b.baris %}<span>{{ x }}</span>{% endfor %}
+          </a>
+        {% endfor %}
+        {% if k.tanda and garis_now is not None %}<div class="garis-now" style="top: {{ garis_now }}px"></div>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endlocalize %}

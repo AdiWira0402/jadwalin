@@ -1,0 +1,346 @@
+# Panduan Jadwalin (versi web + mobile)
+
+Jadwalin adalah aplikasi untuk melihat jadwal ruangan, mencari ruang kosong, dan booking ruangan kampus.
+Versi ini dibangun ulang dari prototype Java v4 menjadi **aplikasi web responsif + PWA** memakai **Python (Django)**,
+sehingga bisa dibuka di HP, tablet, dan laptop, dan bisa di-*install* ke layar utama seperti aplikasi.
+
+> Versi aplikasi hanya tampil di **Profil → Tentang aplikasi**.
+
+**Daftar isi**
+1. Gambaran singkat
+2. Kenapa Django + PWA
+3. Struktur folder
+4. Instalasi di laptop (Windows + Laragon)
+5. Membuka dari HP di jaringan yang sama
+6. Akun demo
+7. Fitur per role
+8. Aturan yang dicek otomatis
+9. Impor/ekspor CSV dan CRUD massal
+10. Penjelasan konsep OOP (bahan untuk dosen)
+11. Keamanan (standar industri)
+12. API untuk aplikasi native di masa depan
+13. Testing
+14. Online-kan (deploy)
+15. Pertanyaan yang mungkin ditanyakan dosen
+
+---
+
+## 1. Gambaran singkat
+
+| Bagian | Isi |
+|---|---|
+| Bahasa & framework | Python 3.11+ dan Django 5.2 |
+| Tampilan | HTML + CSS buatan sendiri (mobile-first) + sedikit JavaScript |
+| Mobile | PWA: bisa di-install ke home screen Android, iPhone, dan jadi jendela aplikasi di laptop |
+| Database | MySQL (Laragon) saat develop. Bisa juga SQLite atau PostgreSQL tanpa ubah kode |
+| API | Django REST Framework di `/api/v1/` (untuk app Flutter / Android nanti) |
+| Kapasitas | Dirancang untuk 1 fakultas (2.000–3.000 user). Satu server kecil sudah cukup |
+
+Semua aturan bisnis dari prototype Java v4 dipindah ke class Python (antrean, jadwal tetap, persetujuan korti,
+tanggal libur, kode akses konsultasi, CSV massal). Lihat bagian 8.
+
+## 2. Kenapa Django + PWA
+
+- Apapun bentuk aplikasinya (web, Flutter, Android), semua HP tetap harus terhubung ke **satu server + database**
+  supaya booking dan antrean sinkron. Django menjadi server itu sekaligus tampilannya, jadi cukup satu proyek.
+- PWA bisa di-install di Android dan iPhone, dan juga di laptop (Chrome/Edge → ikon install di address bar).
+- Python mudah dibaca teman-teman yang terbiasa Python.
+- Kalau nanti ingin aplikasi native (Flutter / Android Studio), aplikasinya tinggal memakai API di `/api/v1/`.
+  Aturan bisnis tidak perlu ditulis ulang.
+
+## 3. Struktur folder
+
+```
+jadwalin/
+├── manage.py                 perintah Django (jalankan server, migrate, test, ...)
+├── requirements.txt          daftar library Python
+├── .env.example              contoh pengaturan (salin jadi .env)
+├── config/                   pengaturan proyek (settings.py, urls.py)
+├── apps/
+│   ├── akun/                 User + 5 role (Admin, Dosen, Mahasiswa, Korti, Organisasi), login, profil, Jadwal Saya
+│   ├── akademik/             Fakultas, Jurusan, Prodi, Kelas, Mata Kuliah, Pengampu, Jam Kuliah, Semester, Libur
+│   ├── booking/              Ruangan, Slot Konsultasi, Booking, Jadwal Tetap, BookingService (aturan bisnis), tes
+│   ├── master/               Kelola data master: cari, filter, CRUD, aksi massal, impor/ekspor CSV
+│   ├── api/                  REST API untuk aplikasi native
+│   └── core/                 dashboard kalender, komponen grid jam, menu, keamanan, data awal
+├── templates/                halaman HTML
+├── static/                   CSS, JavaScript, ikon, logo, service worker PWA
+└── data/contoh/              paket data dummy FTK (CSV, semua nama/NIM/NIP fiktif)
+```
+
+Pola di setiap app: **models.py** (class data) → **services.py** (aturan bisnis) → **views.py** (penghubung ke halaman) → **templates** (tampilan).
+
+## 4. Instalasi di laptop (Windows + Laragon)
+
+### Langkah 1: Install Python
+1. Download Python 3.12 atau lebih baru dari python.org.
+2. Saat install, **centang "Add python.exe to PATH"**.
+3. Cek di Command Prompt: `python --version`.
+
+### Langkah 2: Buat database di Laragon
+1. Buka Laragon → **Start All**.
+2. Klik **Database** (HeidiSQL) → klik kanan koneksi → **Create new → Database** → nama `jadwalin`, collation `utf8mb4_general_ci`.
+
+### Langkah 3: Siapkan proyek
+Ekstrak zip, buka Command Prompt di folder `jadwalin`, lalu:
+```bat
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+```
+Buka `.env` dengan Notepad. Untuk belajar di laptop cukup:
+```
+DEBUG=true
+DATABASE_URL=mysql://root:@127.0.0.1:3306/jadwalin
+```
+(`root:` tanpa password adalah bawaan Laragon. Kalau MySQL-mu pakai password: `mysql://root:PASSWORD@127.0.0.1:3306/jadwalin`.)
+
+### Langkah 4: Buat tabel dan isi data
+```bat
+python manage.py migrate
+python manage.py siapkan_data --demo
+```
+`migrate` membuat semua tabel dari class model. `siapkan_data` membuat akun admin, semester aktif, dan mengimpor
+paket data dummy FTK (30 kelas, 60 MK, 23 ruangan, 330 user, 120 jadwal tetap). Butuh sekitar 30 detik.
+Opsi `--demo` menambah contoh booking, antrean, pengajuan korti, dan slot konsultasi, serta mematikan kewajiban
+ganti password supaya demo lancar. **Untuk dipakai sungguhan, jalankan tanpa `--demo`.**
+
+### Langkah 5: Jalankan
+```bat
+python manage.py runserver
+```
+Buka http://127.0.0.1:8000 di browser.
+
+Setiap kali membuka lagi: buka folder, `venv\Scripts\activate`, lalu `python manage.py runserver`.
+
+## 5. Membuka dari HP di jaringan yang sama
+
+1. Cari IP laptop: `ipconfig` → misalnya `192.168.1.10`.
+2. Di `.env` tambahkan IP itu: `ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.10`
+3. Jalankan `python manage.py runserver 0.0.0.0:8000`.
+4. Di HP (WiFi yang sama) buka `http://192.168.1.10:8000`.
+
+Catatan: tombol **Install app** PWA hanya muncul kalau aplikasi dibuka lewat **HTTPS** (atau `localhost`).
+Di jaringan lokal tampilannya tetap sama, hanya belum bisa di-install. Setelah di-online-kan (bagian 14) PWA bisa di-install.
+
+## 6. Akun demo
+
+Semua password di bawah adalah data dummy.
+
+| Role | Username | Password |
+|---|---|---|
+| Admin | `admin` | `admin12345` |
+| Dosen | `ayu.anggreni` | `197910202007032001` (NIP) |
+| Korti (5 PTI - A) | `24511101` | `24511101` |
+| Mahasiswa | `24511102` | `24511102` |
+| Organisasi | `hmj.ti` | `hmj.ti12345` |
+
+User hasil impor CSV dengan password kosong memakai **nomor induk** sebagai password awal, dan **wajib menggantinya**
+saat login pertama (kecuali dibuat dengan `--demo`).
+
+## 7. Fitur per role
+
+| Menu | Admin | Dosen | Korti | Mahasiswa | Organisasi |
+|---|:-:|:-:|:-:|:-:|:-:|
+| **Jadwal Ruang**: kalender ruangan × jam per hari, hari otomatis dari tanggal, filter gedung, ketuk area kosong untuk booking | ✔ | ✔ | ✔ | lihat | ✔ |
+| **Cari Ruang**: tanggal + hari, jam, kapasitas, gedung | ✔ | ✔ | ✔ | | ✔ |
+| **Booking** sekali (insidental), MK opsional, "Dipakai oleh" (kelas/organisasi/umum), antre kalau penuh | ✔ | ✔ | ✔ | | ✔ |
+| **Booking** berulang tiap minggu (N minggu / ikuti semester) | langsung aktif | langsung aktif | perlu persetujuan | | |
+| **Jadwal Saya**: kalender 1 minggu hari × jam, minggu lalu/depan | | kelas + MK + ruangan | MK + ruangan | MK + ruangan | booking-nya |
+| **Konsultasi**: ambil slot dosen, kode akses untuk kelas lain, antre | | | ✔ | ✔ | |
+| **Slot Konsultasi**: buka slot, lihat peserta & urutan antre, batalkan peserta | | ✔ | | | |
+| **Jadwal Tetap**: filter jurusan/prodi/angkatan/kelas/hari/gedung/ruangan/dosen/status/semester, tab Pengajuan korti (setujui/tolak), impor/ekspor `jadwal.csv` | ✔ | | | | |
+| **Data Master**: 11 jenis data, cari + filter, tambah/ubah/hapus, aksi massal, impor/ekspor CSV, log aktivitas | ✔ | | | | |
+| **Riwayat**: periode (akan datang, minggu ini, bulan ini, 30 hari, rentang tanggal, semua), status, jenis, ruangan | semua booking | milik sendiri | milik sendiri | ringkas | milik sendiri |
+| **Profil**: kartu identitas, MK terkait, ganti password (dibuka dengan tombol), tentang aplikasi | ✔ | ✔ | ✔ | ✔ | ✔ |
+
+Di HP menu ada di **bawah layar** (4 menu utama + "Lainnya"). Di laptop/tablet lebar menu pindah ke **samping kiri**.
+
+**Warna kalender:** biru = kuliah tetap, oranye = booking insidental, kuning bergaris = menunggu persetujuan,
+ungu = konsultasi, abu-abu bergaris = antre, abu-abu = selesai. **Area putih polos = kosong.**
+Garis jam tegas, garis setengah jam tipis, dan garis merah = jam sekarang.
+
+## 8. Aturan yang dicek otomatis
+
+Semua aturan ada di `apps/booking/services.py` (class `BookingService`) dan dicek **di server**, jadi tidak bisa diakali dari browser.
+
+**Ruangan**
+- Tidak boleh bentrok dengan booking yang AKTIF atau MENUNGGU.
+- Kalau bentrok, user boleh **masuk antrean**. Urutan = siapa yang booking duluan. Saat booking di depannya batal,
+  ditolak, atau dihapus, antrean paling awal otomatis naik menjadi AKTIF.
+- Booking insidental yang bentrok dengan **jadwal tetap yang aktif** ditolak tanpa antrean. Pertemuan jadwal tetap
+  tanggal itu harus dibatalkan dulu. (Kalau jadwal tetapnya masih *menunggu persetujuan*, boleh antre.)
+- Jam operasional 07.00–23.20 (bisa diubah di `.env`: `JAM_BUKA`, `JAM_TUTUP`). Insidental maksimal 4 jam.
+- Jadwal tetap: N minggu atau ikuti semester aktif, tanggal libur dilewati, **semua pertemuan disimpan atau tidak sama sekali**.
+- Jadwal tetap korti berstatus MENUNGGU (slot ditahan) sampai admin setujui/tolak. Yang belum diproses sampai **H-1** otomatis ditolak.
+- Menambah tanggal libur otomatis membatalkan pertemuan jadwal tetap di tanggal itu.
+
+**Konsultasi**
+- Kelas yang diampu dosen (sesuai MK slot) langsung bisa ambil. Kelas lain wajib **kode akses** (huruf besar/kecil bebas).
+- Kuota penuh → antre, naik otomatis kalau ada yang batal.
+
+**Umum**
+- Waktu yang sudah lewat tidak bisa dibooking. Booking lewat tampil **Selesai** (abu-abu) dan tidak bisa dibatalkan.
+- Satu user tidak bisa membooking tempat dan jam yang sama dua kali.
+- Pembatalan: pemilik, dosen pemilik slot (untuk pesertanya), atau admin.
+- **Dua orang menekan Booking bersamaan → hanya satu yang dapat**, yang lain otomatis antre (baris ruangan dikunci
+  `SELECT ... FOR UPDATE`). Sudah diuji dengan 8 permintaan serentak di MySQL: 1 AKTIF, 7 ANTRE.
+
+## 9. Impor/ekspor CSV dan CRUD massal
+
+Menu **Data Master** punya tombol impor (↑), ekspor (↓), dan ikon **?** berisi format tiap file.
+Tombol **Impor paket** menerima banyak CSV sekaligus atau satu file `.zip`.
+
+**Cara pencocokan (jawaban soal id otomatis):** baris CSV dicocokkan lewat **kunci alami**, bukan id database.
+
+| File | Kunci | Contoh |
+|---|---|---|
+| `users.csv` | username | `26511101,,Kadek Ayu,26511101,KORTI,PTI-2026-A,,,,ya` |
+| `ruangan.csv` | nama | `A102,Gedung FTK A,45,"Proyektor, AC",ya` |
+| `kelas.csv` | prodi + angkatan + label | `SI-2025-IKI,SI,2025,IKI` |
+| `mata_kuliah.csv` | kode | `PTI101,Algoritma dan Pemrograman,3,PTI` |
+| `pengampu.csv` | dosen + MK + kelas | `ayu.anggreni,PTI101,PTI-2026-A` |
+| `fakultas.csv`, `jurusan.csv`, `prodi.csv` | kode / nama / kode | `SI,Sistem Informasi,Teknik Informatika` |
+| `jam_kuliah.csv`, `semester.csv`, `tanggal_libur.csv` | kode / nama / tanggal | `A,07:30,08:20` |
+| `jadwal.csv` | ruangan + hari + jam (semester aktif) | `SIFS124307,SI-2025-IKI,Selasa,A-C,Lab Komputer SI,` |
+
+- Kunci sudah ada → data **diperbarui** (kalau isinya berbeda; kalau sama dilewati).
+- Kunci belum ada → data **baru**.
+- Kolom `aksi` diisi `HAPUS` → data **dihapus**. User/ruangan yang punya riwayat **dinonaktifkan**, bukan dihapus.
+- Karena memakai kunci alami, file dari laptop/database lain tetap cocok walaupun id otomatisnya berbeda.
+
+**Alur aman:** unggah → **pratinjau** (berapa baru/diubah/dihapus, plus daftar error per baris) → tekan **Simpan**.
+Semua file diproses dalam **1 transaksi**: satu baris salah, tidak ada yang tersimpan.
+Pemisah boleh koma atau titik koma (Excel Indonesia). Ekspor diberi perlindungan *CSV injection* untuk Excel.
+
+**Aksi massal di tabel:** centang beberapa baris → pilih aksi → Jalankan. Users: hapus, aktifkan, nonaktifkan,
+pindah kelas, reset password ke nomor induk. Ruangan: hapus, aktifkan, nonaktifkan.
+
+**Filter Data Master:** Users (role, jurusan, prodi, angkatan, kelas, status), Ruangan (gedung, status),
+Kelas (jurusan, prodi, angkatan), Mata kuliah (jurusan, prodi, SKS), Pengampu (dosen, prodi, angkatan, kelas),
+Tanggal libur (tahun, bulan, rentang tanggal), dan lainnya.
+
+**Kelas:** kelas = prodi + angkatan + label. Nama tampil dihitung otomatis: Agustus–Desember semester ganjil,
+Januari–Juli genap. Angkatan 2025 di Maret 2026 tampil "2 SI - IKI". Label IKI unik per angkatan per prodi.
+
+## 10. Penjelasan konsep OOP (bahan untuk dosen)
+
+| Konsep | Di mana | Penjelasan singkat |
+|---|---|---|
+| **Class & object** | semua `models.py` | Setiap tabel adalah class (`Ruangan`, `Booking`, `Kelas`, ...). Setiap baris data adalah object. |
+| **Encapsulation** | `Booking.selesai`, `Booking.status_tampil`, `Kelas.nama_tampil`, `Kelas.clean()`, `MataKuliah.clean()` | Data dan aturannya disimpan di dalam class. Contoh: status "Selesai" dihitung sendiri oleh object Booking. |
+| **Inheritance** | `apps/akun/models.py`: `Admin`, `Dosen`, `Mahasiswa`, `Organisasi` turunan `User` | Semua role mewarisi field dan method `User`. |
+| **Multilevel inheritance** | `Korti(Mahasiswa)` | Korti adalah mahasiswa dengan hak tambahan. |
+| **Inheritance (database)** | `apps/booking/models.py`: `Ruangan(Resource)`, `SlotKonsultasi(Resource)` | Pola *multi-table inheritance*: 1 tabel induk + 1 tabel per turunan, sama seperti `Resource` di Java v4. |
+| **Polymorphism (override)** | `boleh_buat_jadwal_tetap()`, `butuh_persetujuan_jadwal_tetap()`, `boleh_membatalkan()`, `daftar_menu()`, `info_profil()`, `pemakai_default()`, `label_nomor_induk()` | Method sama, perilaku beda per role. Contoh: `BookingService` cukup memanggil `user.butuh_persetujuan_jadwal_tetap()` tanpa `if role == ...`. |
+| **Polymorphism (resource)** | `validasi_waktu()`, `pesan_bentrok()`, `kapasitas_bersamaan()`, `boleh_dibooking_oleh()` di `Ruangan` vs `SlotKonsultasi` | Ruangan: jam operasional + maks 4 jam, kapasitas 1. Slot: harus sesuai jadwal slot, kapasitas = kuota. |
+| **`super()`** | `Korti.info_profil()` → `Mahasiswa.info_profil()` → `User.info_profil()`; `Dosen.boleh_membatalkan()`; `Ruangan.validasi_waktu()` | Turunan menambah perilaku induk, bukan menulis ulang. |
+| **Abstract class** | `GridKalender(ABC)` di `apps/core/kalender.py`, `FormatCsv(ABC)` di `apps/master/csv_formats.py`, `Entitas(ABC)` di `apps/master/entitas.py` | Induk yang tidak dipakai langsung. Turunan wajib mengisi method abstrak (`kolom()`, `cari()`, `isi()`, `ke_baris()`). |
+| **Template Method** | `GridKalender` (`GridRuangan`, `GridMingguan`), `FormatCsv` (12 turunan), `Entitas` (11 turunan) | Alur ditulis sekali di induk, bagian yang beda diisi turunan. |
+| **Factory** | `User.kelas_peran(role)` dan `User.sebagai_peran()` | Memilih class turunan yang tepat dari isi kolom role. Dipakai `PeranMiddleware` di setiap request. |
+| **Komposisi** | Dashboard dan Jadwal Saya sama-sama memakai `GridKalender` | "Punya" komponen grid, bukan mewarisinya. |
+| **Service layer** | `BookingService` | Semua aturan bisnis di satu class, dipakai web dan API. |
+| **Parameter object** | `DetailBooking` (dataclass) | Supaya `buat_booking()` tidak punya belasan parameter. |
+| **Custom exception** | `BookingError(pesan, bisa_antre)` | Error aturan bisnis, dengan info apakah boleh antre. |
+| **Enum** | `Role`, `StatusBooking` (punya method `menempati_slot()`), `JenisBooking`, `PemakaiTipe`, `Menu` | Nilai tetap yang punya nama dan method. |
+| **Transaksi** | `@transaction.atomic`, `select_for_update()` | Semua atau tidak sama sekali; kunci baris saat booking bersamaan. |
+
+**Contoh "tanpa if-else role" (tunjukkan ke dosen):**
+```python
+# apps/booking/services.py
+status = StatusBooking.MENUNGGU if user.butuh_persetujuan_jadwal_tetap() else StatusBooking.AKTIF
+error = resource.validasi_waktu(tanggal, mulai, selesai, jenis)   # Ruangan vs SlotKonsultasi
+if not user.boleh_membatalkan(booking): ...                         # User / Dosen / Admin beda aturan
+```
+```python
+# apps/akun/models.py
+class Korti(Mahasiswa):
+    def butuh_persetujuan_jadwal_tetap(self):
+        return True          # korti hanya mahasiswa, jadwal tetapnya perlu disetujui admin
+    def info_profil(self):
+        return super().info_profil() + [("Jabatan", "Koordinator tingkat (korti)")]
+```
+
+**Perbandingan dengan Java v4:** `User/Admin/Dosen/Mahasiswa/Korti/Organisasi`, `Resource/Ruangan/SlotDosen`,
+`BookingService`, `FormatCsv<T>`, `CrudTab` (sekarang `Entitas`), dan `GridJadwal` (sekarang `GridKalender`) tetap ada
+dengan peran yang sama. Bedanya: DAO + SQL manual diganti ORM Django, dan GUI Swing diganti halaman web responsif.
+
+## 11. Keamanan (standar industri)
+
+Mengacu ke OWASP Top 10:
+- **Password** di-hash dengan **Argon2** (rekomendasi OWASP). Minimal 8 karakter, tidak boleh terlalu umum/angka saja.
+- **Password awal** (nomor induk) **wajib diganti** saat login pertama.
+- **Brute force:** login dikunci 15 menit setelah 5× salah untuk username + IP yang sama (django-axes).
+- **Hak akses dicek di server** untuk setiap halaman dan aksi, bukan hanya menyembunyikan menu.
+- **CSRF, XSS, SQL injection:** proteksi bawaan Django (token CSRF, auto-escape template, ORM dengan parameter).
+- **Header keamanan:** Content-Security-Policy, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy.
+- **Produksi (`DEBUG=false`):** HTTPS wajib, cookie Secure + HttpOnly, HSTS 1 tahun. `python manage.py check --deploy` bersih.
+- **Rahasia** (SECRET_KEY, password database) di file `.env`, tidak masuk kode/GitHub.
+- **Log aktivitas** (login, booking, batal, setujui/tolak, impor, hapus) bisa dilihat admin di Data Master.
+- **Batas upload** 3–5 MB, hanya `.csv`/`.zip`. Ekspor CSV dilindungi dari *CSV injection*.
+- **API** memakai token dan dibatasi 120 request/menit per user.
+
+## 12. API untuk aplikasi native di masa depan
+
+| Method | URL | Fungsi |
+|---|---|---|
+| POST | `/api/v1/token/` | Login: `username`, `password` → `token` |
+| GET | `/api/v1/saya/` | Data user + hak akses |
+| GET | `/api/v1/ruangan/` | Daftar ruangan |
+| GET | `/api/v1/jadwal-harian/?tanggal=2026-12-11&gedung=` | Jadwal semua ruangan di 1 hari |
+| GET | `/api/v1/ruang-kosong/?tanggal=&mulai=08:00&selesai=10:00` | Ruang kosong |
+| GET/POST | `/api/v1/booking/` | Booking saya / buat booking (`antre: true` untuk masuk antrean) |
+| POST | `/api/v1/booking/<id>/batal/` | Batalkan |
+| GET | `/api/v1/konsultasi/` | Slot konsultasi |
+| POST | `/api/v1/konsultasi/<id>/ambil/` | Ambil slot (`kode_akses`, `antre`) |
+
+Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `bisa_antre: true`.
+
+## 13. Testing
+
+```bat
+python manage.py test apps
+```
+26 tes otomatis di `apps/booking/tests.py`: polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+(libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
+impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
+header keamanan, form web, dan API. Semua lulus di SQLite dan MySQL/MariaDB.
+
+## 14. Online-kan (deploy)
+
+Pengaturan produksi di `.env`:
+```
+DEBUG=false
+SECRET_KEY=<hasil: python -c "from django.core.management.utils import get_random_secret_key as k; print(k())">
+ALLOWED_HOSTS=jadwalin.domainmu.id
+CSRF_TRUSTED_ORIGINS=https://jadwalin.domainmu.id
+DATABASE_URL=mysql://user:password@host:3306/jadwalin
+```
+Lalu: `pip install -r requirements.txt`, `python manage.py migrate`, `python manage.py collectstatic --noinput`,
+dan jalankan `gunicorn config.wsgi --bind 0.0.0.0:8000` di belakang Nginx/HTTPS.
+
+**Pilihan tempat (dicek Desember 2026):**
+| Pilihan | Cocok untuk | Catatan |
+|---|---|---|
+| **Server kampus / VPS** | Dipakai prodi sungguhan | Paling stabil. Minta unit TIK kampus menyediakan VM Linux kecil + domain HTTPS. |
+| **Render (gratis)** | Demo ke dosen/teman | Tidur setelah 15 menit sepi (bangun ±1 menit). PostgreSQL gratisnya hangus setelah 30 hari. |
+| **PythonAnywhere (gratis)** | Demo | 1 web app, harus diperpanjang tiap bulan. Akun baru tidak dapat MySQL, pakai SQLite. |
+
+Untuk demo dengan SQLite: `DATABASE_URL=sqlite:///db.sqlite3`.
+
+## 15. Pertanyaan yang mungkin ditanyakan dosen
+
+**Kenapa tidak Java lagi?** Dosen mengizinkan bahasa lain asal konsep OOP jelas. Python + Django memungkinkan satu
+aplikasi berjalan di HP, tablet, dan laptop, dan konsep OOP-nya tetap sama (lihat tabel bagian 10).
+
+**Apakah ini aplikasi mobile?** Ya, dalam bentuk PWA: bisa di-install di layar utama, buka layar penuh, punya ikon
+sendiri. Untuk versi Play Store, PWA bisa dibungkus (TWA) atau dibuat app Flutter yang memakai API yang sama.
+
+**Kalau dua orang booking bersamaan?** Baris ruangan dikunci dalam transaksi, jadi hanya satu yang dapat. Yang lain antre otomatis.
+
+**Bagaimana kalau ada data salah saat impor?** Ada pratinjau dulu. Satu baris salah, seluruh impor dibatalkan dan
+error ditampilkan per file + nomor baris.
+
+**Bagaimana menambah role baru?** Buat class turunan `User` (proxy model), override method yang berbeda, daftarkan di
+`User.kelas_peran()`. Kode lain tidak perlu diubah (prinsip open/closed).

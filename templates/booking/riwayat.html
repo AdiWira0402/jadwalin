@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Riwayat Booking{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>{% if user.adalah_admin %}Riwayat Semua Booking{% else %}Riwayat Booking{% endif %}</h1></div>
+<form method="get" class="saringan" data-otomatis>
+  <div class="cari">{% ikon "search" %}<input name="q" value="{{ request.GET.q }}" placeholder="Cari keperluan, ruangan{% if user.adalah_admin %}, pemesan{% endif %}..."></div>
+  <select name="periode" aria-label="Periode">{% for k, l in daftar_periode %}<option value="{{ k }}" {% if k == periode %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="status" aria-label="Status"><option value="">Semua status</option>{% for k, l in status_pilihan %}<option value="{{ k }}" {% if k == request.GET.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  {% if not ringkas %}
+  <select name="jenis" aria-label="Jenis"><option value="">Semua jenis</option>{% for k, l in jenis_pilihan %}<option value="{{ k }}" {% if k == request.GET.jenis %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="ruangan" aria-label="Ruangan"><option value="">Semua ruangan</option>{% for r in ruangan_pilihan %}<option value="{{ r.pk }}" {% if r.pk|stringformat:"s" == request.GET.ruangan %}selected{% endif %}>{{ r.nama }}</option>{% endfor %}</select>
+  {% endif %}
+  {% if periode == "rentang" %}
+  <input type="date" name="dari" value="{{ request.GET.dari }}" aria-label="Dari tanggal">
+  <input type="date" name="sampai" value="{{ request.GET.sampai }}" aria-label="Sampai tanggal">
+  {% endif %}
+  <div class="tombol-baris"><button class="tombol garis" type="submit">{% ikon "filter" %} Terapkan</button></div>
+</form>
+
+{% if page.object_list %}
+<div class="daftar dua">
+  {% for b in page %}
+  <div class="item {% if b.kelas_css == 'mati' %}mati{% elif b.status == 'AKTIF' %}{{ b.jenis|lower }}{% else %}{{ b.kelas_css }}{% endif %}">
+    <div class="atas-item"><a class="judul-item" href="{% url 'booking:detail' b.pk %}">{{ b.keperluan }}</a><span class="lencana {{ b.kelas_css }}">{{ b.status_tampil }}{% if b.status == "ANTRE" %} #{{ b.posisi_antrean }}{% endif %}</span></div>
+    <div class="meta">
+      <span>{% ikon "calendar" %}{{ b.hari }}, {{ b.tanggal|date:"d-m-Y" }}</span>
+      <span>{% ikon "clock" %}{{ b.jam_mulai|time:"H.i" }}-{{ b.jam_selesai|time:"H.i" }}</span>
+      <span>{% ikon "lokasi" %}{{ b.resource.nama }}</span>
+      {% if not ringkas %}<span>{% ikon "orang" %}{{ b.pemakai_tampil }}</span><span class="lencana">{{ b.get_jenis_display }}</span>{% endif %}
+      {% if user.adalah_admin %}<span>{% ikon "user" %}{{ b.user.nama }}</span>{% endif %}
+    </div>
+    {% if b.catatan %}<small class="redup">{{ b.catatan }}</small>{% endif %}
+    {% if b.bisa_dibatalkan %}
+    <div class="aksi-item">
+      <form method="post" action="{% url 'booking:batal' b.pk %}" data-konfirmasi="Batalkan booking ini?">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="tombol bahaya kecil" type="submit">Batalkan</button></form>
+      <a class="tombol garis kecil" href="{% url 'booking:detail' b.pk %}">Detail</a>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% include "_paginasi.html" %}
+{% else %}<div class="kosong">Belum ada booking di periode ini.</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,316 @@
+"""
+Pengguna Jadwalin.
+
+Konsep OOP yang dipakai (bahan penjelasan ke dosen):
+- Inheritance   : User (induk) -> Admin, Dosen, Mahasiswa, Organisasi.
+                  Korti -> Mahasiswa (multilevel inheritance).
+- Polymorphism  : setiap role meng-override method yang sama, misalnya
+                  boleh_buat_jadwal_tetap(), butuh_persetujuan_jadwal_tetap(),
+                  daftar_menu(), info_profil(). Kode lain cukup memanggil
+                  user.boleh_buat_jadwal_tetap() tanpa if-else role.
+- super()       : Korti.info_profil() memanggil super().info_profil() milik Mahasiswa.
+- Factory       : User.kelas_peran(role) memilih class turunan yang tepat.
+
+Di database semua role tetap disimpan di satu tabel (kolom role). Class turunan
+memakai "proxy model" Django: datanya sama, perilakunya berbeda.
+"""
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.core.exceptions import ValidationError
+from django.db import models
+
+from apps.core.menu import Menu
+
+
+class Role(models.TextChoices):
+    ADMIN = "ADMIN", "Admin"
+    DOSEN = "DOSEN", "Dosen"
+    KORTI = "KORTI", "Korti"
+    MAHASISWA = "MAHASISWA", "Mahasiswa"
+    ORGANISASI = "ORGANISASI", "Organisasi"
+
+
+class PemakaiTipe(models.TextChoices):
+    KELAS = "KELAS", "Kelas"
+    ORGANISASI = "ORGANISASI", "Organisasi"
+    UMUM = "UMUM", "Umum"
+
+
+class PenggunaManager(UserManager):
+    def create_superuser(self, username, email=None, password=None, **extra):
+        extra.setdefault("role", Role.ADMIN)
+        extra.setdefault("nama", username)
+        extra.setdefault("nomor_induk", username)
+        return super().create_superuser(username, email, password, **extra)
+
+
+class User(AbstractUser):
+    # first_name/last_name bawaan Django diganti satu kolom nama
+    first_name = None
+    last_name = None
+
+    nama = models.CharField(max_length=100)
+    nomor_induk = models.CharField("NIM / NIP / kode", max_length=30, db_index=True)
+    role = models.CharField(max_length=12, choices=Role.choices, db_index=True)
+    kelas = models.ForeignKey("akademik.Kelas", on_delete=models.PROTECT, null=True, blank=True,
+                              related_name="anggota")
+    penanggung_jawab = models.CharField(max_length=100, blank=True)
+    no_hp = models.CharField("No. HP", max_length=20, blank=True)
+    wajib_ganti_password = models.BooleanField(default=False)
+
+    REQUIRED_FIELDS = ["email"]
+    objects = PenggunaManager()
+
+    class Meta:
+        ordering = ["role", "nama"]
+        verbose_name = "pengguna"
+        verbose_name_plural = "pengguna"
+
+    def __str__(self):
+        return self.nama or self.username
+
+    # ------------------------------------------------------------------
+    # Factory: pilih class turunan sesuai role
+    # ------------------------------------------------------------------
+    @staticmethod
+    def kelas_peran(role):
+        return {
+            Role.ADMIN: Admin,
+            Role.DOSEN: Dosen,
+            Role.KORTI: Korti,
+            Role.MAHASISWA: Mahasiswa,
+            Role.ORGANISASI: Organisasi,
+        }.get(role, User)
+
+    def sebagai_peran(self):
+        """Ubah objek ini menjadi class turunannya (Dosen, Korti, ...) tanpa query baru."""
+        kelas = User.kelas_peran(self.role)
+        if self.__class__ is not kelas:
+            self.__class__ = kelas
+        return self
+
+    def clean(self):
+        super().clean()
+        perlu_kelas = self.role in (Role.MAHASISWA, Role.KORTI)
+        if perlu_kelas and not self.kelas_id:
+            raise ValidationError({"kelas": "Mahasiswa dan korti wajib punya kelas."})
+        if not perlu_kelas:
+            self.kelas = None
+
+    def save(self, *args, **kwargs):
+        self.is_staff = self.role == Role.ADMIN
+        super().save(*args, **kwargs)
+
+    # ------------------------------------------------------------------
+    # Perilaku bawaan (di-override oleh turunan)
+    # ------------------------------------------------------------------
+    @property
+    def nama_role(self):
+        return self.get_role_display()
+
+    @property
+    def inisial(self):
+        kata = [k for k in (self.nama or self.username).replace(",", " ").split() if k[0].isalpha()]
+        return "".join(k[0] for k in kata[:2]).upper() or "?"
+
+    def daftar_menu(self):
+        return [Menu.DASHBOARD, Menu.PROFIL]
+
+    def label_nomor_induk(self):
+        return "Nomor induk"
+
+    def boleh_booking_ruangan(self):
+        return False
+
+    def boleh_buat_jadwal_tetap(self):
+        return False
+
+    def butuh_persetujuan_jadwal_tetap(self):
+        return False
+
+    def boleh_booking_konsultasi(self):
+        return False
+
+    def adalah_admin(self):
+        return False
+
+    def boleh_membatalkan(self, booking):
+        """Pemilik booking boleh membatalkan miliknya sendiri."""
+        return booking.user_id == self.pk
+
+    def pemakai_default(self):
+        """(tipe, nama) yang otomatis terisi di kolom 'Dipakai oleh'."""
+        return (PemakaiTipe.UMUM, "")
+
+    def info_profil(self):
+        """Daftar (label, nilai) untuk kartu identitas di halaman Profil."""
+        return [
+            ("Username", self.username),
+            (self.label_nomor_induk(), self.nomor_induk),
+            ("Role", self.nama_role),
+        ]
+
+
+class PeranManager(PenggunaManager):
+    use_in_migrations = False
+
+    def __init__(self, *roles):
+        super().__init__()
+        self.roles = roles
+
+    def get_queryset(self):
+        return super().get_queryset().filter(role__in=self.roles)
+
+
+class Admin(User):
+    objects = PeranManager(Role.ADMIN)
+
+    class Meta:
+        proxy = True
+
+    def daftar_menu(self):
+        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_TETAP,
+                Menu.MASTER, Menu.RIWAYAT, Menu.PROFIL]
+
+    def label_nomor_induk(self):
+        return "ID pegawai"
+
+    def boleh_booking_ruangan(self):
+        return True
+
+    def boleh_buat_jadwal_tetap(self):
+        return True
+
+    def adalah_admin(self):
+        return True
+
+    def boleh_membatalkan(self, booking):
+        return True
+
+    def info_profil(self):
+        return super().info_profil() + [("Hak akses", "Semua data fakultas")]
+
+
+class Dosen(User):
+    objects = PeranManager(Role.DOSEN)
+
+    class Meta:
+        proxy = True
+
+    def daftar_menu(self):
+        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA,
+                Menu.KELOLA_SLOT, Menu.RIWAYAT, Menu.PROFIL]
+
+    def label_nomor_induk(self):
+        return "NIP"
+
+    def boleh_booking_ruangan(self):
+        return True
+
+    def boleh_buat_jadwal_tetap(self):
+        return True
+
+    def boleh_membatalkan(self, booking):
+        # Dosen juga boleh membatalkan peserta di slot konsultasi miliknya.
+        if super().boleh_membatalkan(booking):
+            return True
+        slot = getattr(booking.resource, "slotkonsultasi", None)
+        return slot is not None and slot.dosen_id == self.pk
+
+
+class Mahasiswa(User):
+    objects = PeranManager(Role.MAHASISWA, Role.KORTI)
+
+    class Meta:
+        proxy = True
+
+    def daftar_menu(self):
+        return [Menu.DASHBOARD, Menu.JADWAL_SAYA, Menu.KONSULTASI, Menu.RIWAYAT, Menu.PROFIL]
+
+    def label_nomor_induk(self):
+        return "NIM"
+
+    def boleh_booking_konsultasi(self):
+        return True
+
+    def info_profil(self):
+        data = super().info_profil()
+        if self.kelas_id:
+            k = self.kelas
+            data += [("Program studi", k.prodi.nama), ("Angkatan", k.angkatan), ("Kelas", k.nama_tampil)]
+        return data
+
+
+class Korti(Mahasiswa):
+    """Korti adalah mahasiswa dengan hak tambahan: booking ruangan untuk kelasnya."""
+
+    objects = PeranManager(Role.KORTI)
+
+    class Meta:
+        proxy = True
+
+    def daftar_menu(self):
+        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA,
+                Menu.KONSULTASI, Menu.RIWAYAT, Menu.PROFIL]
+
+    def boleh_booking_ruangan(self):
+        return True
+
+    def boleh_buat_jadwal_tetap(self):
+        return True
+
+    def butuh_persetujuan_jadwal_tetap(self):
+        return True  # korti hanya mahasiswa, jadwal tetapnya perlu disetujui admin
+
+    def pemakai_default(self):
+        return (PemakaiTipe.KELAS, self.kelas.kode if self.kelas_id else "")
+
+    def info_profil(self):
+        return super().info_profil() + [("Jabatan", "Koordinator tingkat (korti)")]
+
+
+class Organisasi(User):
+    objects = PeranManager(Role.ORGANISASI)
+
+    class Meta:
+        proxy = True
+
+    def daftar_menu(self):
+        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA, Menu.RIWAYAT, Menu.PROFIL]
+
+    def label_nomor_induk(self):
+        return "Kode organisasi"
+
+    def boleh_booking_ruangan(self):
+        return True
+
+    def pemakai_default(self):
+        return (PemakaiTipe.ORGANISASI, self.nama)
+
+    def info_profil(self):
+        return super().info_profil() + [
+            ("Penanggung jawab", self.penanggung_jawab or "-"),
+            ("No. HP", self.no_hp or "-"),
+        ]
+
+
+class LogAktivitas(models.Model):
+    """Catatan aktivitas penting (audit log) untuk keamanan dan penelusuran."""
+
+    waktu = models.DateTimeField(auto_now_add=True, db_index=True)
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    aksi = models.CharField(max_length=50)
+    detail = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["-waktu"]
+        verbose_name_plural = "log aktivitas"
+
+    def __str__(self):
+        return f"{self.waktu:%Y-%m-%d %H:%M} {self.user} {self.aksi}"
+
+    @classmethod
+    def catat(cls, user, aksi, detail=""):
+        import logging
+
+        logging.getLogger("jadwalin.audit").info("%s %s %s", getattr(user, "username", "-"), aksi, detail)
+        return cls.objects.create(user=user if getattr(user, "pk", None) else None, aksi=aksi, detail=detail[:500])

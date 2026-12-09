@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Impor {{ judul }}{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><a class="tombol garis ikon-saja" href="{% if slug == 'paket' %}{% url 'master:index' %}{% elif slug == 'jadwal' %}{% url 'booking:jadwal_tetap' %}{% else %}{% url 'master:daftar' slug %}{% endif %}">{% ikon "kiri" %}</a>
+  <h1>Impor {{ judul }}</h1>
+  {% if fmt %}<div class="aksi">{% include "master/_bantuan_format.html" %}</div>{% endif %}</div>
+
+{% if hasil %}
+<section class="kartu hasil-impor">
+  <h2>{% if hasil.disimpan %}Hasil impor{% elif hasil.error %}Ada {{ hasil.error|length }} masalah, belum ada yang disimpan{% else %}Pratinjau (belum disimpan){% endif %}</h2>
+  {% if hasil.file %}
+  <div class="tabel-wadah" style="margin-bottom:1rem"><table class="tabel">
+    <thead><tr><th>File</th><th>Baru</th><th>Diubah</th><th>Dihapus</th><th>Dinonaktifkan</th><th>Sama (dilewati)</th></tr></thead>
+    <tbody>{% for f in hasil.file %}<tr><td>{{ f.nama_file }}</td><td>{{ f.ditambah }}</td><td>{{ f.diubah }}</td><td>{{ f.dihapus }}</td><td>{{ f.dinonaktifkan }}</td><td>{{ f.dilewati }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% if hasil.error %}
+    <ol class="galat-daftar">{% for e in hasil.error|slice:":200" %}<li>{{ e }}</li>{% endfor %}</ol>
+    <p class="redup">Perbaiki file lalu unggah ulang.</p>
+  {% elif not hasil.disimpan %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="langkah" value="simpan">
+      <button class="tombol hijau" type="submit">{% ikon "cek" %} Simpan {{ hasil.total_perubahan }} perubahan</button>
+      <a class="tombol garis" href="">Batal</a></form>
+  {% endif %}
+</section>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="kartu" style="max-width:640px">{% csrf_token %}
+  <input type="hidden" name="langkah" value="pratinjau">
+  <div class="bidang"><label for="berkas">{% if slug == "paket" %}File CSV (boleh pilih banyak) atau satu file .zip{% else %}File CSV{% endif %}</label>
+    <input id="berkas" type="file" name="berkas" required {% if slug == "paket" %}multiple accept=".csv,.zip"{% else %}accept=".csv"{% endif %}></div>
+  {% if slug == "paket" %}
+    <p class="redup" style="font-size:.85rem">Nama file yang dikenali: {% for f in semua_format %}<code>{{ f.nama_file }}</code> {% endfor %}</p>
+  {% endif %}
+  <p class="redup" style="font-size:.85rem">Langkah 1: unggah, lalu periksa pratinjaunya. Langkah 2: tekan Simpan. Data dicocokkan lewat kode/username, bukan id, jadi file dari database lain tetap aman.</p>
+  <button class="tombol" type="submit">{% ikon "unggah" %} Unggah &amp; pratinjau</button>
+</form>
+{% endblock %}

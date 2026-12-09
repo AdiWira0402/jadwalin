@@ -1,0 +1,24 @@
+nama,gedung,kapasitas,fasilitas
+A101,Gedung FTK A,35,Proyektor
+A102,Gedung FTK A,45,"Proyektor, AC, Smart TV"
+A103,Gedung FTK A,35,"Proyektor, AC, Smart TV"
+A201,Gedung FTK A,45,"Proyektor, AC, Smart TV"
+A202,Gedung FTK A,40,"Proyektor, AC, Smart TV"
+A203,Gedung FTK A,30,Proyektor
+A301,Gedung FTK A,35,"Proyektor, AC"
+A302,Gedung FTK A,35,Proyektor
+A303,Gedung FTK A,45,"Proyektor, AC, Smart TV"
+B101,Gedung FTK B,40,Proyektor
+B102,Gedung FTK B,30,Proyektor
+B103,Gedung FTK B,40,"Proyektor, AC, Smart TV"
+B201,Gedung FTK B,40,Proyektor
+B202,Gedung FTK B,40,Proyektor
+B203,Gedung FTK B,40,Proyektor
+Lab Rekayasa Perangkat Lunak,Gedung FTK C,35,"35 PC, Proyektor, AC"
+Lab Jaringan Komputer,Gedung FTK C,30,"30 PC, Router & Switch, AC"
+Lab Multimedia,Gedung FTK C,30,"30 PC, Pen Tablet, AC"
+Lab Basis Data,Gedung FTK C,35,"35 PC, Proyektor, AC"
+Lab Elektronika,Gedung FTK C,25,"Osiloskop, Power Supply, AC"
+Lab Mikroprosesor,Gedung FTK C,25,"Trainer Kit, PC, AC"
+Aula FTK,Gedung FTK A,150,"Panggung, Sound System, AC"
+Ruang Sidang FTK,Gedung FTK B,25,"Smart TV, AC"

@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Jadwal Tetap{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Jadwal Tetap</h1>
+  <div class="aksi">
+    <a class="tombol garis kecil" href="{% url 'master:impor' 'jadwal' %}">{% ikon "unggah" %} Impor</a>
+    <a class="tombol garis kecil" href="{% url 'master:ekspor' 'jadwal' %}">{% ikon "unduh" %} Ekspor</a>
+    <details class="bantuan"><summary title="Bantuan">?</summary><div class="isi-bantuan">
+      1 baris = 1 jadwal mingguan. Impor/ekspor memakai <code>jadwal.csv</code> untuk semester aktif:
+      <code>kode_mk,kelas,hari,sesi,ruangan,keterangan</code>. Pengajuan korti perlu disetujui; yang tidak diproses sampai H-1 otomatis ditolak.
+    </div></details>
+  </div>
+</div>
+<nav class="tab">
+  <a href="?tab=semua" class="{% if tab != 'pengajuan' %}aktif{% endif %}">Semua jadwal</a>
+  <a href="?tab=pengajuan" class="{% if tab == 'pengajuan' %}aktif{% endif %}">Pengajuan korti{% if jumlah_pengajuan %} <span class="lencana menunggu">{{ jumlah_pengajuan }}</span>{% endif %}</a>
+</nav>
+<details class="saringan-lipat" data-buka-desktop {% if request.GET.q or request.GET.prodi or request.GET.hari or request.GET.jurusan or request.GET.angkatan %}open{% endif %}>
+  <summary>{% ikon "filter" %} Cari &amp; filter</summary>
+  <form method="get" class="saringan" data-otomatis>
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="cari">{% ikon "search" %}<input name="q" value="{{ request.GET.q }}" placeholder="Cari mata kuliah, ruangan, keperluan..."></div>
+    <select name="jurusan"><option value="">Semua jurusan</option>{% for o in pilihan.jurusan %}<option value="{{ o.pk }}" {% if o.pk|stringformat:"s" == request.GET.jurusan %}selected{% endif %}>{{ o.nama }}</option>{% endfor %}</select>
+    <select name="prodi"><option value="">Semua prodi</option>{% for o in pilihan.prodi %}<option value="{{ o.pk }}" {% if o.pk|stringformat:"s" == request.GET.prodi %}selected{% endif %}>{{ o.kode }}</option>{% endfor %}</select>
+    <select name="angkatan"><option value="">Semua angkatan</option>{% for a in pilihan.angkatan %}<option value="{{ a }}" {% if a|stringformat:"s" == request.GET.angkatan %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+    <select name="kelas"><option value="">Semua kelas</option>{% for o in pilihan.kelas %}<option value="{{ o.pk }}" {% if o.pk|stringformat:"s" == request.GET.kelas %}selected{% endif %}>{{ o.nama_tampil }}</option>{% endfor %}</select>
+    <select name="hari"><option value="">Semua hari</option>{% for i, h in pilihan.hari %}<option value="{{ i }}" {% if i|stringformat:"s" == request.GET.hari %}selected{% endif %}>{{ h }}</option>{% endfor %}</select>
+    <select name="gedung"><option value="">Semua gedung</option>{% for g in pilihan.gedung %}<option {% if g == request.GET.gedung %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+    <select name="ruangan"><option value="">Semua ruangan</option>{% for o in pilihan.ruangan %}<option value="{{ o.pk }}" {% if o.pk|stringformat:"s" == request.GET.ruangan %}selected{% endif %}>{{ o.nama }}</option>{% endfor %}</select>
+    <select name="dosen"><option value="">Semua dosen</option>{% for o in pilihan.dosen %}<option value="{{ o.pk }}" {% if o.pk|stringformat:"s" == request.GET.dosen %}selected{% endif %}>{{ o.nama }}</option>{% endfor %}</select>
+    <select name="status"><option value="">Semua status</option>{% for k, l in pilihan.status %}<option value="{{ k }}" {% if k == request.GET.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select name="semester"><option value="">Semua semester</option>{% for o in pilihan.semester %}<option value="{{ o.pk }}" {% if o.pk|stringformat:"s" == request.GET.semester %}selected{% endif %}>{{ o.nama }}</option>{% endfor %}</select>
+    <div class="tombol-baris"><button class="tombol garis" type="submit">Terapkan</button><a class="tombol garis" href="?tab={{ tab }}">Reset</a></div>
+  </form>
+</details>
+
+{% if page.object_list %}
+<div class="tabel-wadah"><table class="tabel responsif">
+  <thead><tr><th>Hari &amp; jam</th><th>Ruangan</th><th>Mata kuliah / keperluan</th><th>Kelas</th><th>Dosen</th><th>Pertemuan</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for j in page %}
+  <tr class="{% if j.status == 'DIBATALKAN' or j.status == 'DITOLAK' %}mati{% endif %}">
+    <td data-label="Hari & jam"><b>{{ j.nama_hari }}</b> {{ j.jam_mulai|time:"H.i" }}-{{ j.jam_selesai|time:"H.i" }}{% if j.sesi %} <small class="redup">({{ j.sesi }})</small>{% endif %}</td>
+    <td data-label="Ruangan">{{ j.ruangan.nama }}</td>
+    <td data-label="Mata kuliah">{% if j.mata_kuliah %}{{ j.mata_kuliah.nama }}{% else %}{{ j.keperluan }}{% endif %}</td>
+    <td data-label="Kelas">{% if j.kelas %}{{ j.kelas.nama_tampil }}{% else %}{{ j.pemakai|default:"-" }}{% endif %}</td>
+    <td data-label="Dosen">{% for d in j.dosen_pengampu %}{{ d.nama }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="redup">{{ j.pemohon.nama }}</span>{% endfor %}</td>
+    <td data-label="Pertemuan">{{ j.jumlah }}</td>
+    <td data-label="Status"><span class="lencana {{ j.status|lower }}">{{ j.get_status_display }}</span>{% if j.catatan %}<br><small class="redup">{{ j.catatan }}</small>{% endif %}</td>
+    <td class="aksi-baris">
+      {% if j.status == "MENUNGGU" %}
+        <form method="post" action="{% url 'booking:jadwal_setujui' j.pk %}" style="display:inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="tombol hijau kecil">Setujui</button></form>
+        <details style="display:inline-block"><summary class="tombol bahaya kecil">Tolak</summary>
+          <form method="post" action="{% url 'booking:jadwal_tolak' j.pk %}" style="margin-top:.4rem">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input name="alasan" required minlength="3" placeholder="Alasan ditolak"><button class="tombol bahaya kecil" style="margin-top:.3rem">Kirim</button></form></details>
+      {% elif j.status == "AKTIF" %}
+        <form method="post" action="{% url 'booking:batal_sisa' j.pk %}" style="display:inline" data-konfirmasi="Batalkan semua pertemuan berikutnya?">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="tombol garis kecil">Batalkan sisa</button></form>
+      {% endif %}
+      <form method="post" action="{% url 'booking:jadwal_hapus' j.pk %}" style="display:inline" data-konfirmasi="Hapus permanen jadwal ini beserta semua pertemuannya?">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="tombol bahaya kecil ikon-saja" title="Hapus permanen">{% ikon "sampah" %}</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody></table></div>
+{% include "_paginasi.html" %}
+{% else %}<div class="kosong">{% if tab == "pengajuan" %}Tidak ada pengajuan yang menunggu.{% else %}Belum ada jadwal tetap.{% endif %}</div>{% endif %}
+{% endblock %}

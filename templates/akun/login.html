@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load static %}
+{% block judul %}Masuk{% endblock %}
+{% block tubuh %}
+<div class="layar-login">
+  <div class="kotak-login">
+    <div class="merek-besar">
+      <img src="{% static 'img/logo.png' %}" alt="Logo {{ APP_NAME }}">
+      <h1>{{ APP_NAME }}</h1>
+      <p class="redup">Cek ruang kosong dan booking ruangan kampus</p>
+    </div>
+    <form method="post" class="kartu" novalidate>{% csrf_token %}
+      {% include "_galat_form.html" %}
+      {% for f in form %}{% include "_bidang.html" %}{% endfor %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="tombol penuh" type="submit">Masuk</button>
+      <p class="redup" style="margin:.75rem 0 0;font-size:.85rem;text-align:center">Lupa password? Hubungi admin prodi untuk reset.</p>
+    </form>
+  </div>
+</div>
+{% endblock %}

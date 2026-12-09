@@ -1,0 +1,7 @@
+{% load ui %}{% if page.has_other_pages %}
+<nav class="paginasi">
+  {% if page.has_previous %}<a class="tombol garis kecil" href="?{{ page.query_tanpa_hal }}&hal={{ page.previous_page_number }}">{% ikon "kiri" %}</a>{% endif %}
+  <span class="redup">Halaman {{ page.number }} dari {{ page.paginator.num_pages }} · {{ page.paginator.count }} data</span>
+  {% if page.has_next %}<a class="tombol garis kecil" href="?{{ page.query_tanpa_hal }}&hal={{ page.next_page_number }}">{% ikon "kanan" %}</a>{% endif %}
+</nav>
+{% endif %}

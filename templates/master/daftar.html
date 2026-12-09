@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}{{ e.judul }}{% endblock %}
+{% block isi %}
+<div class="kepala-hal">
+  <a class="tombol garis ikon-saja" href="{% url 'master:index' %}" title="Data master">{% ikon "kiri" %}</a>
+  <h1>{{ e.judul }}</h1>
+  <div class="aksi">
+    <a class="tombol kecil" href="{% url 'master:tambah' e.slug %}">{% ikon "plus" %} Tambah</a>
+    <a class="tombol garis kecil ikon-saja" href="{% url 'master:impor' e.slug %}" title="Impor CSV">{% ikon "unggah" %}</a>
+    <a class="tombol garis kecil ikon-saja" href="{% url 'master:ekspor' e.slug %}" title="Ekspor CSV">{% ikon "unduh" %}</a>
+    {% include "master/_bantuan_format.html" %}
+  </div>
+</div>
+{% if e.keterangan %}<p class="redup">{{ e.keterangan }}</p>{% endif %}
+
+<details class="saringan-lipat" data-buka-desktop {% if q or request.GET.role or request.GET.prodi or request.GET.kelas or request.GET.angkatan or request.GET.gedung %}open{% endif %}>
+<summary>{% ikon "filter" %} Cari &amp; filter</summary>
+<form method="get" class="saringan" data-otomatis>
+  <div class="cari">{% ikon "search" %}<input name="q" value="{{ q }}" placeholder="Cari {{ e.judul|lower }}..."></div>
+  {% for f in filter %}
+    <select class="filter-pilih" name="{{ f.param }}" aria-label="{{ f.label }}"><option value="">{{ f.label }}: semua</option>
+      {% for v, l in f.pilihan %}<option value="{{ v }}" {% if v|stringformat:"s" == f.nilai %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  {% endfor %}
+  {% if pakai_rentang %}
+    <input type="date" name="dari" value="{{ request.GET.dari }}" aria-label="Dari tanggal" title="Dari tanggal">
+    <input type="date" name="sampai" value="{{ request.GET.sampai }}" aria-label="Sampai tanggal" title="Sampai tanggal">
+  {% endif %}
+  <div class="tombol-baris"><button class="tombol garis" type="submit">Cari</button><a class="tombol garis" href="?">Reset</a></div>
+</form>
+</details>
+
+<form method="post" action="{% url 'master:aksi' e.slug %}" id="form-massal">{% csrf_token %}
+  <input type="hidden" name="kembali" value="{{ request.GET.urlencode }}">
+  <div class="bar-massal">
+    <label class="kotak-cek" style="margin:0"><input type="checkbox" id="pilih-semua"> Pilih semua</label>
+    <span id="jumlah-pilih" class="redup"></span>
+    <select name="aksi" aria-label="Aksi massal">{% for k, l in aksi %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    {% if kelas_pilihan %}<select name="kelas_tujuan" aria-label="Kelas tujuan" data-tampil-jika="aksi=pindah_kelas"><option value="">Kelas tujuan</option>{% for k in kelas_pilihan %}<option value="{{ k.pk }}">{{ k.nama_tampil }} ({{ k.kode }})</option>{% endfor %}</select>{% endif %}
+    <button class="tombol kecil" type="submit">Jalankan</button>
+    <span class="redup" style="margin-left:auto">{{ total }} data</span>
+  </div>
+  {% if baris %}
+  <div class="tabel-wadah"><table class="tabel responsif">
+    <thead><tr><th class="pilih"></th>{% for k in e.kolom %}<th>{{ k.label }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>
+    {% for b in baris %}<tr>
+      <td class="pilih"><input type="checkbox" name="id" value="{{ b.obj.pk }}" aria-label="Pilih"></td>
+      {% for label, nilai, kecil in b.sel %}<td data-label="{{ label }}"{% if kecil %} class="kecil"{% endif %}>{{ nilai }}</td>{% endfor %}
+      <td class="aksi-baris"><a class="tombol garis kecil" href="{% url 'master:ubah' e.slug b.obj.pk %}">{% ikon "pensil" %} Ubah</a></td>
+    </tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="kosong">Tidak ada data yang cocok.</div>{% endif %}
+</form>
+{% include "_paginasi.html" %}
+{% endblock %}

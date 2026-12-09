@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Data Master{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Data Master</h1>
+  <div class="aksi">
+    <a class="tombol garis kecil" href="{% url 'master:impor' 'paket' %}">{% ikon "unggah" %} Impor paket</a>
+    <a class="tombol garis kecil" href="{% url 'master:ekspor' 'paket' %}">{% ikon "unduh" %} Ekspor semua (.zip)</a>
+    <details class="bantuan"><summary title="Bantuan">?</summary><div class="isi-bantuan">
+      <b>Impor paket</b>: unggah beberapa file CSV sekaligus atau satu file .zip berisi CSV. Nama file harus:
+      {% for f in semua_format %}<code>{{ f.nama_file }}</code> {% endfor %}. Diproses berurutan dalam 1 transaksi.<br><br>
+      <b>Ekspor semua</b>: unduh .zip berisi semua data (bisa untuk backup, diedit di Excel, lalu diimpor lagi untuk ubah/hapus massal).
+    </div></details>
+  </div>
+</div>
+<div class="grid-kartu">
+  {% for k in kartu %}<a class="kartu-master" href="{% url 'master:daftar' k.e.slug %}"><b>{{ k.jumlah }}</b>{{ k.e.judul }}</a>{% endfor %}
+</div>
+<section class="kartu" style="margin-top:1rem">
+  <h3>{% ikon "clock" %} Aktivitas terakhir</h3>
+  <ul class="log" style="padding-left:1.1rem;margin:0">{% for l in log %}<li>{{ l.waktu|date:"d-m H.i" }} · {{ l.user.nama|default:"sistem" }} · {{ l.aksi }} {{ l.detail|truncatechars:80 }}</li>{% empty %}<li>Belum ada.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

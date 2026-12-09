@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% load static %}
+{% block judul %}Terkunci{% endblock %}
+{% block tubuh %}
+<div class="layar-login"><div class="kotak-login kartu" style="text-align:center">
+<img src="{% static 'img/logo-64.png' %}" alt="" width="64" height="64">
+<h1>Terlalu banyak percobaan</h1>
+<p>Login dikunci sementara karena password salah berkali-kali. Coba lagi dalam 15 menit.</p>
+<a class="tombol garis" href="{% url 'akun:login' %}">Kembali</a></div></div>
+{% endblock %}

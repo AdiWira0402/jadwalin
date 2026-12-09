@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}{% if obj %}Ubah{% else %}Tambah{% endif %} {{ e.judul }}{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><a class="tombol garis ikon-saja" href="{% url 'master:daftar' e.slug %}">{% ikon "kiri" %}</a>
+  <h1>{% if obj %}Ubah{% else %}Tambah{% endif %} {{ e.judul }}</h1></div>
+<form method="post" class="kartu" style="max-width:640px">{% csrf_token %}
+  {% include "_galat_form.html" %}
+  {% for f in form %}{% include "_bidang.html" %}{% endfor %}
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+    <button class="tombol" type="submit">{% ikon "cek" %} Simpan</button>
+    <a class="tombol garis" href="{% url 'master:daftar' e.slug %}">Batal</a>
+  </div>
+</form>
+{% if obj %}
+<form method="post" action="{% url 'master:hapus' e.slug obj.pk %}" data-konfirmasi="Hapus data ini? Data yang masih dipakai akan dinonaktifkan atau ditolak.">{% csrf_token %}
+  <button class="tombol bahaya kecil" type="submit">{% ikon "sampah" %} Hapus</button></form>
+{% endif %}
+{% endblock %}
