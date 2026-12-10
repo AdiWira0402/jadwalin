@@ -16,11 +16,19 @@ class PesanAI(models.Model):
         USER = "user", "User"
         AI = "assistant", "Asisten"
 
+    class Status(models.TextChoices):
+        PROSES = "PROSES", "Sedang diproses"
+        SELESAI = "SELESAI", "Selesai"
+        GAGAL = "GAGAL", "Gagal"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pesan_ai")
     peran = models.CharField(max_length=10, choices=Peran.choices)
     isi = models.TextField(help_text="Teks yang tampil di layar")
     isi_untuk_ai = models.TextField(blank=True, help_text="Teks lengkap yang dikirim ke AI (termasuk isi file)")
     lampiran = models.CharField(max_length=150, blank=True)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.SELESAI, db_index=True,
+                              help_text="Untuk pesan user: PROSES = AI sedang mengerjakan di latar")
+    galat = models.CharField(max_length=300, blank=True)
     dibuat_pada = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

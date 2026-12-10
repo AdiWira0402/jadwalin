@@ -4,6 +4,27 @@
 <div class="kepala-hal">
   <h1>{% ikon "ai" %} Asisten AI</h1>
   <div class="aksi">
+    <details class="kuota">
+      <summary title="Sisa kuota hari ini">
+        <svg viewBox="0 0 36 36" class="cincin" aria-hidden="true">
+          <circle cx="18" cy="18" r="15" class="jalur"/>
+          <circle cx="18" cy="18" r="15" class="isi{% if kuota.persen >= 80 %} hampir{% endif %}" pathLength="100"
+                  stroke-dasharray="{{ kuota.persen }} 100"/>
+        </svg>
+        <span>{{ kuota.sisa }}</span>
+      </summary>
+      <div class="kotak-kuota kartu">
+        <b>Kuota asisten hari ini</b>
+        <div class="bar"><span style="width:{{ kuota.persen }}%"></span></div>
+        <dl class="info">
+          <dt>Terpakai</dt><dd>{{ kuota.terpakai }} dari {{ kuota.total }} pesan ({{ kuota.persen }}%)</dd>
+          <dt>Sisa</dt><dd>{{ kuota.sisa }} pesan</dd>
+          <dt>Reset</dt><dd>setiap hari pukul 00.00 WITA</dd>
+          <dt>Model</dt><dd>{{ kuota.model }}</dd>
+        </dl>
+        <small class="redup">Pesan yang gagal tidak dihitung.</small>
+      </div>
+    </details>
     <form method="post" action="{% url 'asisten:ganti_mode' %}">{% csrf_token %}
       <button class="tombol garis kecil" type="submit" title="Ganti izin asisten">
         Izin: {% if mode_langsung %}Langsung jalankan{% else %}Tanya dulu{% endif %}</button></form>
@@ -33,6 +54,10 @@
       {% if p.lampiran %}<div class="lampiran">{% ikon "klip" %} {{ p.lampiran }}</div>{% endif %}
       <small class="redup">{{ p.dibuat_pada|date:"d M H.i" }}</small>
     </div>
+    {% if p.status == "GAGAL" %}
+      <div class="gagal-ai">{% ikon "info" %} {{ p.galat|default:"Gagal mendapat jawaban." }}
+        <button type="button" class="chip" data-isi-chat="{{ p.isi }}">Kirim ulang</button></div>
+    {% endif %}
     {% for r in p.rencana.all %}
       <div class="rencana kartu status-{{ r.status|lower }}">
         <div class="rencana-kepala"><b>{{ r.judul }}</b> <span class="lencana">{{ r.get_status_display }}</span></div>
@@ -48,6 +73,13 @@
       </div>
     {% endfor %}
   {% endfor %}
+  {% if proses %}
+    <div class="gelembung ai berpikir" id="berpikir" data-mulai="{{ proses.dibuat_pada|date:'U' }}" data-status="{% url 'asisten:status' %}">
+      <span class="titik-titik"><i></i><i></i><i></i></span>
+      Asisten sedang bekerja... <b id="detik">0</b> detik
+      <small class="redup">Boleh pindah menu dulu, jawabannya tetap tersimpan.</small>
+    </div>
+  {% endif %}
   <div id="bawah-chat"></div>
 </section>
 
@@ -55,9 +87,9 @@
   <label class="tombol garis ikon-saja" title="Lampirkan file (Excel, CSV, PDF, Word, teks)">{% ikon "klip" %}
     <input type="file" name="berkas" accept=".txt,.csv,.xlsx,.pdf,.docx" hidden data-nama-file="nama-file"></label>
   <div class="isi-kotak">
-    <textarea name="pesan" rows="2" maxlength="2000" placeholder="Tulis permintaanmu..." id="pesan-chat"{% if not ai_aktif or not sisa_kuota %} disabled{% endif %}></textarea>
-    <small class="redup"><span id="nama-file"></span> Sisa kuota hari ini: {{ sisa_kuota }} pesan</small>
+    <textarea name="pesan" rows="2" maxlength="2000" placeholder="{% if proses %}Tunggu jawaban asisten...{% else %}Tulis permintaanmu...{% endif %}" id="pesan-chat"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}></textarea>
+    <small class="redup" id="nama-file"></small>
   </div>
-  <button class="tombol ikon-saja" type="submit" title="Kirim"{% if not ai_aktif or not sisa_kuota %} disabled{% endif %}>{% ikon "kirim" %}</button>
+  <button class="tombol ikon-saja" type="submit" title="Kirim"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}>{% ikon "kirim" %}</button>
 </form>
 {% endblock %}

@@ -183,12 +183,38 @@
     });
   }
   var formChat = document.getElementById("form-chat");
-  if (formChat) formChat.addEventListener("submit", function () {
-    var t = formChat.querySelector("button[type=submit]");
-    t.disabled = true; t.classList.add("memuat");
-    var info = document.getElementById("nama-file");
-    if (info) info.textContent = "Asisten sedang berpikir...";
-  });
+  if (formChat) {
+    formChat.addEventListener("submit", function (e) {
+      var isi = kotak ? kotak.value.trim() : "";
+      var file = formChat.querySelector("input[type=file]");
+      if (!isi && !(file && file.files.length)) { e.preventDefault(); if (kotak) kotak.focus(); return; }
+      var t = formChat.querySelector("button[type=submit]");
+      // ditunda sedikit supaya isi form tetap ikut terkirim
+      setTimeout(function () { t.disabled = true; }, 0);
+      var info = document.getElementById("nama-file");
+      if (info) info.textContent = "Mengirim...";
+    });
+    // Tombol Kembali di HP memulihkan halaman lama dari cache: aktifkan lagi tombol kirim.
+    window.addEventListener("pageshow", function (e) {
+      if (e.persisted) window.location.reload();
+    });
+  }
+  // "Asisten sedang bekerja... N detik" + cek status tiap 2 detik
+  var berpikir = document.getElementById("berpikir");
+  if (berpikir) {
+    var mulai = parseInt(berpikir.getAttribute("data-mulai"), 10) * 1000;
+    var elDetik = document.getElementById("detik");
+    var urlStatus = berpikir.getAttribute("data-status");
+    var hitung = function () { elDetik.textContent = Math.max(0, Math.round((Date.now() - mulai) / 1000)); };
+    hitung();
+    setInterval(hitung, 1000);
+    var cek = function () {
+      fetch(urlStatus, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.proses) window.location.reload(); else setTimeout(cek, 2000);
+      }).catch(function () { setTimeout(cek, 4000); });
+    };
+    setTimeout(cek, 2000);
+  }
   document.querySelectorAll("input[data-nama-file]").forEach(function (inp) {
     inp.addEventListener("change", function () {
       var el = document.getElementById(inp.getAttribute("data-nama-file"));

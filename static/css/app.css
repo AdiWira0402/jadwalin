@@ -417,3 +417,24 @@ body.pro .lonceng { color: #fff; }
 }
 body.pro .kotak-chat { left: 0; bottom: 0; }
 .garis-ai { border: 0; border-top: 1px solid var(--garis); margin: .5rem 0; }
+.berpikir { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.berpikir small { flex-basis: 100%; }
+.titik-titik { display: inline-flex; gap: 3px; }
+.titik-titik i { width: 7px; height: 7px; border-radius: 50%; background: var(--biru); animation: lompat 1.2s infinite ease-in-out; }
+.titik-titik i:nth-child(2) { animation-delay: .15s; }
+.titik-titik i:nth-child(3) { animation-delay: .3s; }
+@keyframes lompat { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+.gagal-ai { align-self: flex-end; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; color: #b91c1c; font-size: .85rem; max-width: 88%; }
+.kuota { position: relative; }
+.kuota summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .5rem;
+  border: 1px solid var(--garis-tebal); border-radius: 999px; font-weight: 600; font-size: .85rem; background: var(--kartu); }
+.kuota summary::-webkit-details-marker { display: none; }
+.cincin { width: 22px; height: 22px; transform: rotate(-90deg); }
+.cincin circle { fill: none; stroke-width: 4; }
+.cincin .jalur { stroke: var(--garis); }
+.cincin .isi { stroke: var(--biru); stroke-linecap: round; }
+.cincin .isi.hampir { stroke: #dc2626; }
+.kotak-kuota { position: absolute; left: 0; top: calc(100% + .4rem); z-index: 30; width: min(19rem, 86vw); padding: .85rem 1rem; }
+.kotak-kuota .bar { height: 8px; border-radius: 4px; background: var(--garis); margin: .5rem 0; overflow: hidden; }
+.kotak-kuota .bar span { display: block; height: 100%; background: var(--biru); }
+.kotak-kuota dl { margin: .25rem 0; font-size: .85rem; }

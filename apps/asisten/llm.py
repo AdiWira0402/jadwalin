@@ -33,11 +33,11 @@ class KlienAI(ABC):
         Kembalikan dict pesan balasan: {"content": str|None, "tool_calls": [...]}."""
 
 
-COBA_ULANG = (2, 5)   # detik tunggu sebelum mencoba lagi saat server AI sibuk (error 500/503)
+COBA_ULANG = (3,)   # detik tunggu sebelum mencoba sekali lagi saat server AI sibuk (error 500/503)
 
 
 def _kirim_json(url, badan, header, timeout):
-    """POST JSON lalu kembalikan JSON balasan. Kalau server AI sedang sibuk, coba lagi 2 kali."""
+    """POST JSON lalu kembalikan JSON balasan. Kalau server AI sedang sibuk, coba lagi sekali."""
     for tunggu in COBA_ULANG + (None,):
         try:
             return _kirim_sekali(url, badan, header, timeout)
@@ -46,7 +46,11 @@ def _kirim_json(url, badan, header, timeout):
                 time.sleep(tunggu)
                 continue
             raise _terjemahkan(e) from e
-        except (urllib.error.URLError, TimeoutError) as e:
+        except TimeoutError as e:
+            raise AIError("Server AI sedang sibuk (terlalu lama menjawab).") from e
+        except urllib.error.URLError as e:
+            if isinstance(getattr(e, "reason", None), TimeoutError):
+                raise AIError("Server AI sedang sibuk (terlalu lama menjawab).") from e
             raise AIError("Tidak bisa menghubungi penyedia AI. Cek koneksi internet laptop/server.") from e
 
 
@@ -77,7 +81,7 @@ def _terjemahkan(e):
 class KlienGemini(KlienAI):
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-    def __init__(self, api_key, model, timeout=90, cadangan=()):
+    def __init__(self, api_key, model, timeout=45, cadangan=()):
         # Model cadangan dipakai kalau model utama sedang "high demand" (error 503).
         self.daftar_model = [model] + [m for m in cadangan if m and m != model]
         self.api_key = api_key

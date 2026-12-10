@@ -255,3 +255,40 @@ class KlienGeminiTes(DasarAI):
         self.assertIn("systemInstruction", badan)
         tanpa_param = [f for f in badan["tools"][0]["functionDeclarations"] if f["name"] == "format_csv"]
         self.assertEqual(tanpa_param, [])   # alat admin tidak diberikan ke mahasiswa
+
+
+class ProsesLatarTes(DasarAI):
+    def test_gagal_tidak_memotong_kuota_dan_tercatat(self):
+        from .llm import AIError
+
+        class KlienRusak(KlienPalsu):
+            def ngobrol(self, pesan, alat):
+                raise AIError("Server AI sedang sibuk (error 503).")
+
+        with self.assertRaises(AIError):
+            AsistenService(KlienRusak([])).kirim(self.mhs, "halo")
+        p = PesanAI.objects.get(user=self.mhs)
+        self.assertEqual((p.status, p.galat), (PesanAI.Status.GAGAL, "Server AI sedang sibuk (error 503)."))
+        self.assertEqual(AsistenService.terpakai_hari_ini(self.mhs), 0)
+
+    def test_satu_pesan_satu_waktu_dan_macet_dibersihkan(self):
+        from django.utils import timezone
+
+        layanan = AsistenService(KlienPalsu([]))
+        p = layanan.buat_pesan(self.mhs, "halo")
+        with self.assertRaises(ValueError):
+            layanan.buat_pesan(self.mhs, "lagi")            # masih diproses
+        self.client.force_login(self.mhs)
+        self.assertTrue(self.client.get("/asisten/status/").json()["proses"])
+        PesanAI.objects.filter(pk=p.pk).update(dibuat_pada=timezone.now() - timedelta(minutes=10))
+        self.assertFalse(self.client.get("/asisten/status/").json()["proses"])
+        p.refresh_from_db()
+        self.assertEqual(p.status, PesanAI.Status.GAGAL)
+
+    def test_token_csrf_kedaluwarsa_kembali_ke_halaman(self):
+        from django.test import Client
+
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(self.mhs)
+        r = c.post("/asisten/", {"pesan": "halo"}, HTTP_REFERER="http://testserver/asisten/")
+        self.assertRedirects(r, "http://testserver/asisten/", fetch_redirect_response=False)

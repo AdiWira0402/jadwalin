@@ -1,6 +1,8 @@
 """Halaman chat asisten AI (web). Versi API untuk aplikasi Flutter ada di apps/api/views.py."""
 from django.contrib import messages
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -21,16 +23,30 @@ def chat(request):
             f = request.FILES.get("berkas")
             if f:
                 isi_file, nama_file = berkas.ekstrak(f), f.name
-            AsistenService().kirim(request.user, teks, isi_file, nama_file)
+            # Langsung kembali; AI bekerja di latar. Halaman akan menampilkan "sedang berpikir" + timer.
+            AsistenService().kirim_latar(request.user, teks, isi_file, nama_file)
         except (ValueError, llm.AIError) as e:
             messages.error(request, str(e))
         return redirect("asisten:chat")
+    proses = AsistenService.sedang_proses(request.user)
     riwayat = list(PesanAI.objects.filter(user=request.user).prefetch_related("rencana")
                    .order_by("-dibuat_pada", "-id")[:40])[::-1]
+    terpakai = AsistenService.terpakai_hari_ini(request.user)
+    total = settings.AI_KUOTA_HARIAN
     return render(request, "asisten/chat.html", {
-        "riwayat": riwayat, "ai_aktif": llm.ai_aktif(), "sisa_kuota": AsistenService.sisa_kuota(request.user),
+        "riwayat": riwayat, "ai_aktif": llm.ai_aktif(), "proses": proses,
         "contoh": contoh_pertanyaan(request.user), "mode_langsung": request.user.mode_ai == ModeAI.LANGSUNG,
+        "kuota": {"terpakai": terpakai, "total": total, "sisa": max(0, total - terpakai),
+                  "persen": min(100, round(terpakai * 100 / total)) if total else 100,
+                  "model": settings.AI_MODEL},
     })
+
+
+@login_required
+def status(request):
+    """Dipanggil JavaScript tiap 2 detik selama AI bekerja."""
+    proses = AsistenService.sedang_proses(request.user)
+    return JsonResponse({"proses": bool(proses)})
 
 
 def contoh_pertanyaan(user):

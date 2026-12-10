@@ -342,15 +342,15 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-53 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+56 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
 header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin).
-`apps/asisten/tests.py` (22 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
+`apps/asisten/tests.py` (25 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
 peringatan kapasitas, susun slot konsultasi), pindah satu pertemuan / permanen / kuliah gabungan, notifikasi, hak akses
 pindah jadwal, alur AI memakai **KlienPalsu** (tanpa internet): tanya jadwal, rencana baru jalan setelah disetujui,
 mode langsung, rencana bentrok ditolak, AI tidak bisa melebihi hak user, kuota harian, impor data oleh admin,
-API asisten & notifikasi, membaca file Excel, dan format permintaan ke Gemini (key `AQ.`, thought signature).
+API asisten & notifikasi, membaca file Excel, dan format permintaan ke Gemini (key `AQ.`, thought signature), proses di latar (gagal tidak memotong kuota, satu pesan satu waktu, pesan macet), dan token formulir kedaluwarsa.
 
 ## 14. Online-kan (deploy)
 
@@ -440,6 +440,14 @@ AI **tidak pernah** menulis ke database. Pembagian tugasnya:
 
 Alasannya: AI bisa salah hitung atau "mengarang". Pencarian jadwal yang ditulis sebagai kode biasa **pasti benar**,
 **bisa dites otomatis**, dan **bisa dijelaskan baris per baris**.
+
+### 16.3a Proses di latar (supaya boleh pindah menu)
+Saat user menekan kirim, `AsistenService.kirim_latar()` menyimpan pesan dengan status **PROSES**, menjalankan AI di
+**thread terpisah**, lalu halaman langsung kembali. Halaman menampilkan "Asisten sedang bekerja... N detik" dan setiap
+2 detik bertanya ke `/asisten/status/`. Begitu selesai, halaman memuat ulang dan jawabannya tampil. User boleh pindah
+menu atau menutup HP; jawabannya tetap tersimpan. Pesan yang gagal ditandai **GAGAL** (ada tombol *Kirim ulang*) dan
+tidak memotong kuota. Pesan yang macet lebih dari 5 menit (misalnya server dimatikan) otomatis ditandai gagal.
+Lingkaran di kanan atas menunjukkan sisa kuota; klik untuk detail.
 
 ### 16.3 Alur satu pesan
 ```
