@@ -214,12 +214,13 @@ JAM_TUTUP = os.getenv("JAM_TUTUP", "23:20")
 BATAS_JAM_INSIDENTAL = 4
 
 # ---------------------------------------------------------------------------
-# Asisten AI. Semua penyedia memakai format OpenAI Chat Completions.
-#   Gemini (gratis) : AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-#   DeepSeek        : AI_BASE_URL=https://api.deepseek.com   AI_MODEL=deepseek-flash
-#   Qwen            : AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1  AI_MODEL=qwen-plus
+# Asisten AI.
+#   Gemini (gratis, bawaan) : AI_PENYEDIA=gemini   AI_MODEL=gemini-3.8-flash   (AI_BASE_URL tidak dipakai)
+#   DeepSeek                : AI_PENYEDIA=openai   AI_BASE_URL=https://api.deepseek.com   AI_MODEL=deepseek-flash
+#   Qwen                    : AI_PENYEDIA=openai   AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1  AI_MODEL=qwen-plus
 # AI_API_KEY kosong = fitur asisten nonaktif (aplikasi lain tetap jalan).
 # ---------------------------------------------------------------------------
+AI_PENYEDIA = os.getenv("AI_PENYEDIA", "gemini").strip().lower()
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
 AI_MODEL = os.getenv("AI_MODEL", "gemini-3.8-flash")
 AI_API_KEY = os.getenv("AI_API_KEY", "")

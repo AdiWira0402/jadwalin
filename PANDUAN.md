@@ -342,15 +342,15 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-52 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+53 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
 header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin).
-`apps/asisten/tests.py` (21 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
+`apps/asisten/tests.py` (22 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
 peringatan kapasitas, susun slot konsultasi), pindah satu pertemuan / permanen / kuliah gabungan, notifikasi, hak akses
 pindah jadwal, alur AI memakai **KlienPalsu** (tanpa internet): tanya jadwal, rencana baru jalan setelah disetujui,
 mode langsung, rencana bentrok ditolak, AI tidak bisa melebihi hak user, kuota harian, impor data oleh admin,
-API asisten & notifikasi, dan membaca file Excel.
+API asisten & notifikasi, membaca file Excel, dan format permintaan ke Gemini (key `AQ.`, thought signature).
 
 ## 14. Online-kan (deploy)
 
@@ -394,10 +394,12 @@ error ditampilkan per file + nomor baris.
 ## 16. Asisten AI (v3): cara mengaktifkan dan cara kerjanya
 
 ### 16.1 Mengaktifkan (Gemini gratis)
-1. Buka **https://aistudio.google.com/apikey**, login dengan akun Google, klik **Create API key**, lalu salin key-nya.
-2. Buka file `.env`, isi:
+1. Buka **https://aistudio.google.com/apikey**, login dengan akun Google, klik **Create API key**, lalu salin key-nya
+   (key baru Google berawalan `AQ.`, ini normal). **Jangan bagikan key ke siapa pun.** Kalau terlanjur terlihat orang lain,
+   hapus (Delete key) lalu buat yang baru.
+2. Buka file `.env`, isi (tanpa spasi dan tanpa tanda kutip):
    ```
-   AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+   AI_PENYEDIA=gemini
    AI_MODEL=gemini-3.8-flash
    AI_API_KEY=isi-key-dari-ai-studio
    AI_KUOTA_HARIAN=30
@@ -414,8 +416,10 @@ Catatan:
 - Batas gratis Gemini dihitung **per project** dan bisa dilihat di AI Studio. Cukup untuk demo dan uji coba, belum tentu
   cukup untuk ribuan user.
 - Data yang dikirim lewat versi gratis boleh dipakai Google untuk meningkatkan produknya. Untuk data dummy, ini aman.
-- Ganti penyedia cukup ubah `.env`, tanpa ubah kode. Contoh DeepSeek: `AI_BASE_URL=https://api.deepseek.com`,
-  `AI_MODEL=deepseek-flash`. Qwen: `AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1`, `AI_MODEL=qwen-plus`.
+- Ganti penyedia cukup ubah `.env`, tanpa ubah kode. Contoh DeepSeek: `AI_PENYEDIA=openai`, `AI_BASE_URL=https://api.deepseek.com`,
+  `AI_MODEL=deepseek-flash`. Qwen: `AI_PENYEDIA=openai`, `AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1`, `AI_MODEL=qwen-plus`.
+- `AI_PENYEDIA=gemini` memakai jalur resmi Gemini (`KlienGemini` di `apps/asisten/llm.py`), yang menerima key `AQ.`.
+  Jalur "kompatibel OpenAI" milik Gemini sering menolak key `AQ.`, jadi tidak dipakai.
 - `AI_API_KEY` kosong = fitur AI mati, fitur lain tetap jalan normal.
 
 ### 16.2 Prinsip desain: AI = penerjemah, kode = pengambil keputusan
@@ -469,7 +473,8 @@ menyuruh AI membooking ruangan akan ditolak, karena alat itu memang tidak diberi
 - **Abstract class:** `Alat` (dan turunannya `AlatBaca`, `AlatUbah`), `KlienAI` di `llm.py`.
 - **Polymorphism:** setiap alat meng-override `boleh()`, `jalankan()` / `siapkan()` / `eksekusi()`. `AsistenService`
   memanggilnya tanpa tahu alat apa itu.
-- **Inheritance:** `KlienOpenAI` (internet) dan `KlienPalsu` (untuk tes) sama-sama turunan `KlienAI`.
+- **Inheritance:** `KlienGemini`, `KlienOpenAI` (internet) dan `KlienPalsu` (untuk tes) sama-sama turunan `KlienAI`.
+  `KlienGemini` menerjemahkan percakapan format OpenAI ke format Gemini dan sebaliknya (pola *adapter*).
 - **Dataclass / parameter object:** `Batasan` dan `Kandidat` di `penjadwal.py`.
 - **Encapsulation:** `MesinPenjadwal` menyembunyikan cara menghitung jadwal sibuk; pemanggil cukup `cari(batasan)`.
 

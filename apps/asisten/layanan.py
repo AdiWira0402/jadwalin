@@ -120,7 +120,8 @@ Aturan:
             if not panggilan:
                 jawaban = (balasan.get("content") or "").strip() or "Maaf, aku belum bisa menjawab itu."
                 break
-            pesan.append({"role": "assistant", "content": balasan.get("content") or "", "tool_calls": panggilan})
+            pesan.append({"role": "assistant", "content": balasan.get("content") or "", "tool_calls": panggilan,
+                          "_mentah": balasan.get("_mentah")})   # _mentah: data asli Gemini, dikirim balik apa adanya
             for p in panggilan:
                 hasil = self._panggil_alat(user, alat, p, rencana_baru)
                 isi = json.dumps(hasil, ensure_ascii=False, default=str)

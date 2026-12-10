@@ -167,7 +167,10 @@ class AsistenTes(DasarAI):
         self.assertTrue(all(p["jam_selesai"] <= "18:00" for p in hasil["pilihan"]))
 
     def test_susun_slot_lewat_ai(self):
-        self.kirim(self.dosen, [panggil("susun_slot_konsultasi", tanggal_dari=str(self.besok), tanggal_sampai=str(self.besok),
+        hari_kerja = self.besok
+        while hari_kerja.weekday() >= 5:      # Sabtu/Minggu otomatis dilewati alat ini
+            hari_kerja += timedelta(days=1)
+        self.kirim(self.dosen, [panggil("susun_slot_konsultasi", tanggal_dari=str(hari_kerja), tanggal_sampai=str(hari_kerja),
                                         durasi_slot_menit=15, lokasi="Ruang dosen", maks_menit_per_hari=60),
                                 jawab("Siap.")])
         r = RencanaAI.objects.get()
@@ -221,3 +224,33 @@ class HalamanAsistenTes(DasarAI):
         wb.save(buf)
         teks = berkas.ekstrak(SimpleUploadedFile("data.xlsx", buf.getvalue()))
         self.assertIn("2451,Budi", teks)
+
+
+class KlienGeminiTes(DasarAI):
+    def test_alur_panggil_alat_format_gemini(self):
+        from unittest import mock
+
+        from . import llm
+
+        balasan = [
+            {"candidates": [{"content": {"role": "model", "parts": [
+                {"functionCall": {"name": "hari_libur", "args": {}}, "thoughtSignature": "sig123"}]}}]},
+            {"candidates": [{"content": {"role": "model", "parts": [{"text": "Tidak ada libur."}]}}]},
+        ]
+        terkirim = []
+
+        def palsu(url, badan, header, timeout):
+            terkirim.append((url, json.loads(json.dumps(badan)), header))
+            return balasan.pop(0)
+
+        with mock.patch.object(llm, "_kirim_json", palsu):
+            p = AsistenService(llm.KlienGemini("AQ.kunci", "gemini-3.8-flash")).kirim(self.mhs, "libur?")
+        self.assertEqual(p.isi, "Tidak ada libur.")
+        url, badan, header = terkirim[1]
+        self.assertIn("gemini-3.8-flash:generateContent", url)
+        self.assertEqual(header, {"x-goog-api-key": "AQ.kunci"})       # bukan Authorization: Bearer
+        self.assertEqual(badan["contents"][-2]["parts"][0]["thoughtSignature"], "sig123")
+        self.assertEqual(badan["contents"][-1]["parts"][0]["functionResponse"]["name"], "hari_libur")
+        self.assertIn("systemInstruction", badan)
+        tanpa_param = [f for f in badan["tools"][0]["functionDeclarations"] if f["name"] == "format_csv"]
+        self.assertEqual(tanpa_param, [])   # alat admin tidak diberikan ke mahasiswa
