@@ -168,4 +168,31 @@
   if ("serviceWorker" in navigator && window.isSecureContext) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
   }
+
+  // ---------- Asisten AI ----------
+  var chat = document.getElementById("bawah-chat");
+  if (chat) chat.scrollIntoView();
+  var kotak = document.getElementById("pesan-chat");
+  document.querySelectorAll("[data-isi-chat]").forEach(function (b) {
+    b.addEventListener("click", function () { if (kotak) { kotak.value = b.getAttribute("data-isi-chat"); kotak.focus(); } });
+  });
+  if (kotak) {
+    // Enter = kirim, Shift+Enter = baris baru
+    kotak.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); kotak.form.requestSubmit(); }
+    });
+  }
+  var formChat = document.getElementById("form-chat");
+  if (formChat) formChat.addEventListener("submit", function () {
+    var t = formChat.querySelector("button[type=submit]");
+    t.disabled = true; t.classList.add("memuat");
+    var info = document.getElementById("nama-file");
+    if (info) info.textContent = "Asisten sedang berpikir...";
+  });
+  document.querySelectorAll("input[data-nama-file]").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      var el = document.getElementById(inp.getAttribute("data-nama-file"));
+      if (el) el.textContent = inp.files.length ? "📎 " + inp.files[0].name + " ·" : "";
+    });
+  });
 })();

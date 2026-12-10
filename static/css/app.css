@@ -377,3 +377,42 @@ fieldset.form-pro legend { padding: 0 .35rem; color: #374151; }
 .form-pro .bidang .bantu, .form-pro .bidang .galat { grid-column: 2; }
 .form-pro .bidang label.kotak-cek { grid-column: 2; text-align: left; }
 .baris-tombol { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .5rem 0; }
+
+/* ---------- v3: Asisten AI & notifikasi ---------- */
+.lonceng { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; color: var(--teks-2); }
+.lonceng .ikon { width: 22px; height: 22px; }
+.angka-notif { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; display: grid; place-items: center; }
+body.pro .lonceng { color: #fff; }
+.notif { margin-bottom: .6rem; }
+.notif.baru { border-left: 4px solid var(--biru); }
+
+.chat { display: flex; flex-direction: column; gap: .6rem; padding-bottom: 9rem; }
+.chat-sambutan p { margin: 0 0 .5rem; }
+.contoh-chat { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip { border: 1px solid var(--garis-tebal); background: var(--kartu); color: var(--teks-2); border-radius: 999px;
+  padding: .35rem .75rem; font: inherit; font-size: .85rem; cursor: pointer; text-align: left; }
+.chip:hover { background: var(--biru-muda); color: var(--biru-tua); }
+.gelembung { max-width: min(46rem, 88%); padding: .6rem .85rem; border-radius: 14px; line-height: 1.5; }
+.gelembung .teks { white-space: normal; overflow-wrap: anywhere; }
+.gelembung small { display: block; margin-top: .2rem; font-size: .7rem; }
+.gelembung.saya { align-self: flex-end; background: var(--biru); color: #fff; border-bottom-right-radius: 4px; }
+.gelembung.saya small { color: #dbeafe; }
+.gelembung.ai { align-self: flex-start; background: var(--kartu); border: 1px solid var(--garis); border-bottom-left-radius: 4px; }
+.lampiran { font-size: .8rem; opacity: .9; display: flex; gap: .3rem; align-items: center; margin-top: .25rem; }
+.rencana { align-self: flex-start; max-width: min(46rem, 92%); border-left: 4px solid var(--kuning, #d97706); padding: .75rem 1rem; }
+.rencana.status-dijalankan { border-left-color: #16a34a; }
+.rencana.status-gagal, .rencana.status-dibatalkan { border-left-color: var(--garis-tebal); opacity: .85; }
+.rencana ul { margin: .4rem 0; padding-left: 1.1rem; }
+.rencana .peringatan { color: #b45309; display: flex; gap: .35rem; align-items: center; margin: .3rem 0; }
+.rencana-kepala { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.rencana .baris-tombol { display: flex; gap: .5rem; }
+.kotak-chat { position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 20;
+  display: flex; gap: .5rem; align-items: flex-end; padding: .6rem .75rem; background: var(--kartu); border-top: 1px solid var(--garis); }
+.kotak-chat .isi-kotak { flex: 1; display: flex; flex-direction: column; gap: .2rem; }
+.kotak-chat textarea { width: 100%; resize: none; padding: .55rem .7rem; border: 1px solid var(--garis-tebal); border-radius: 12px; font: inherit; }
+.kotak-chat small { font-size: .72rem; }
+@media (min-width: 900px) {
+  .kotak-chat { left: var(--lebar-samping); bottom: 0; }
+}
+body.pro .kotak-chat { left: 0; bottom: 0; }

@@ -43,6 +43,11 @@ class PenggunaManager(UserManager):
         return super().create_superuser(username, email, password, **extra)
 
 
+class ModeAI(models.TextChoices):
+    TANYA = "TANYA", "Tanya dulu (saya klik Setujui)"
+    LANGSUNG = "LANGSUNG", "Langsung jalankan kalau pilihannya jelas"
+
+
 class User(AbstractUser):
     # first_name/last_name bawaan Django diganti satu kolom nama
     first_name = None
@@ -58,6 +63,7 @@ class User(AbstractUser):
     wajib_ganti_password = models.BooleanField(default=False)
     mode_profesional = models.BooleanField("Mode profesional (admin)", default=False,
                                            help_text="Tampilan padat mirip aplikasi desktop v4, untuk admin di laptop.")
+    mode_ai = models.CharField("Izin asisten AI", max_length=10, choices=ModeAI.choices, default=ModeAI.TANYA)
 
     REQUIRED_FIELDS = ["email"]
     objects = PenggunaManager()
@@ -115,7 +121,7 @@ class User(AbstractUser):
         return "".join(k[0] for k in kata[:2]).upper() or "?"
 
     def daftar_menu(self):
-        return [Menu.DASHBOARD, Menu.PROFIL]
+        return [Menu.DASHBOARD, Menu.ASISTEN, Menu.ASISTEN, Menu.PROFIL]
 
     def label_nomor_induk(self):
         return "Nomor induk"
@@ -170,7 +176,7 @@ class Admin(User):
         proxy = True
 
     def daftar_menu(self):
-        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_TETAP,
+        return [Menu.DASHBOARD, Menu.ASISTEN, Menu.CARI, Menu.BOOKING, Menu.JADWAL_TETAP,
                 Menu.MASTER, Menu.RIWAYAT, Menu.PROFIL]
 
     def label_nomor_induk(self):
@@ -199,7 +205,7 @@ class Dosen(User):
         proxy = True
 
     def daftar_menu(self):
-        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA,
+        return [Menu.DASHBOARD, Menu.ASISTEN, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA,
                 Menu.KELOLA_SLOT, Menu.RIWAYAT, Menu.PROFIL]
 
     def label_nomor_induk(self):
@@ -226,7 +232,7 @@ class Mahasiswa(User):
         proxy = True
 
     def daftar_menu(self):
-        return [Menu.DASHBOARD, Menu.JADWAL_SAYA, Menu.KONSULTASI, Menu.RIWAYAT, Menu.PROFIL]
+        return [Menu.DASHBOARD, Menu.ASISTEN, Menu.JADWAL_SAYA, Menu.KONSULTASI, Menu.RIWAYAT, Menu.PROFIL]
 
     def label_nomor_induk(self):
         return "NIM"
@@ -251,7 +257,7 @@ class Korti(Mahasiswa):
         proxy = True
 
     def daftar_menu(self):
-        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA,
+        return [Menu.DASHBOARD, Menu.ASISTEN, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA,
                 Menu.KONSULTASI, Menu.RIWAYAT, Menu.PROFIL]
 
     def boleh_booking_ruangan(self):
@@ -277,7 +283,7 @@ class Organisasi(User):
         proxy = True
 
     def daftar_menu(self):
-        return [Menu.DASHBOARD, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA, Menu.RIWAYAT, Menu.PROFIL]
+        return [Menu.DASHBOARD, Menu.ASISTEN, Menu.CARI, Menu.BOOKING, Menu.JADWAL_SAYA, Menu.RIWAYAT, Menu.PROFIL]
 
     def label_nomor_induk(self):
         return "Kode organisasi"
@@ -348,3 +354,36 @@ class PermintaanReset(models.Model):
 
     def __str__(self):
         return f"{self.username} ({self.get_status_display()})"
+
+
+class Notifikasi(models.Model):
+    """Pemberitahuan di dalam aplikasi (ikon lonceng), misalnya saat jadwal kuliah dipindah."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifikasi")
+    judul = models.CharField(max_length=120)
+    isi = models.CharField(max_length=500, blank=True)
+    tautan = models.CharField(max_length=200, blank=True)
+    dibaca = models.BooleanField(default=False, db_index=True)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-dibuat_pada"]
+        verbose_name_plural = "notifikasi"
+
+    def __str__(self):
+        return f"{self.user} {self.judul}"
+
+    @classmethod
+    def kirim(cls, users, judul, isi="", tautan="", kecuali=None):
+        """Kirim ke banyak user sekaligus (satu query bulk insert)."""
+        kecuali_id = getattr(kecuali, "pk", None)
+        daftar = [cls(user=u, judul=judul[:120], isi=isi[:500], tautan=tautan[:200])
+                  for u in {u.pk: u for u in users}.values() if u.pk != kecuali_id]
+        cls.objects.bulk_create(daftar)
+        return len(daftar)
+
+    @classmethod
+    def kirim_ke_kelas(cls, kelas_list, judul, isi="", tautan="", dosen=(), kecuali=None):
+        """Semua mahasiswa di kelas-kelas tsb + dosen yang disebut."""
+        users = list(User.objects.filter(kelas__in=kelas_list)) + list(dosen)
+        return cls.kirim(users, judul, isi, tautan, kecuali=kecuali)

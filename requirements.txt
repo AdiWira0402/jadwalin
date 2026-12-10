@@ -7,3 +7,6 @@ python-dotenv>=1.0
 whitenoise>=6.7
 PyMySQL>=1.1
 gunicorn>=22.0; sys_platform != "win32"
+openpyxl>=3.1
+pypdf>=5.0
+python-docx>=1.1

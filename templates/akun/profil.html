@@ -45,6 +45,14 @@
       <dt>Pasang di HP</dt><dd>Buka menu browser, pilih "Tambahkan ke layar utama" / "Install app".</dd></dl>
   </section>
 
+  <section class="kartu">
+    <h3>{% ikon "ai" %} Izin asisten AI</h3>
+    <p class="redup">Sekarang: <b>{{ user.get_mode_ai_display }}</b>. "Tanya dulu" berarti setiap perubahan dari AI menunggu kamu menekan Setujui.
+      "Langsung" berarti AI langsung menjalankan kalau hanya ada satu pilihan yang cocok.</p>
+    <form method="post" action="{% url 'asisten:ganti_mode' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+      <button class="tombol garis" type="submit">{% if user.mode_ai == "LANGSUNG" %}Ganti ke Tanya dulu{% else %}Ganti ke Langsung jalankan{% endif %}</button></form>
+  </section>
+
   {% if user.adalah_admin %}
   <section class="kartu">
     <h3>{% ikon "monitor" %} Mode tampilan</h3>

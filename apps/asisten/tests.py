@@ -1,0 +1,223 @@
+"""Tes asisten AI, mesin penjadwal, pindah jadwal, dan notifikasi. Tidak butuh internet (memakai KlienPalsu)."""
+import io
+import json
+from datetime import time, timedelta
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+
+from apps.akademik.models import Kelas, MataKuliah, Pengampu
+from apps.akun.models import ModeAI, Notifikasi, Role
+from apps.booking.models import Booking, JadwalTetap, Ruangan, SlotKonsultasi, StatusBooking
+from apps.booking.penjadwal import Batasan, MesinPenjadwal
+from apps.booking.services import BookingError, DetailBooking
+from apps.booking.tests import DasarTes, buat_user
+
+from . import berkas
+from .layanan import AsistenService
+from .llm import KlienPalsu
+from .models import PesanAI, RencanaAI
+
+
+def panggil(nama, **arg):
+    """Balasan palsu AI yang memanggil satu alat."""
+    return {"content": None, "tool_calls": [{"id": "c1", "type": "function",
+                                             "function": {"name": nama, "arguments": json.dumps(arg)}}]}
+
+
+def jawab(teks):
+    return {"content": teks}
+
+
+class DasarAI(DasarTes):
+    def setUp(self):
+        super().setUp()
+        self.lusa = self.besok + timedelta(days=1)
+        self.r_kecil = Ruangan.objects.create(nama="R102", gedung="A", kapasitas=1)
+        # Jadwal kuliah tetap kelas IKI (dosen mengampu) di R101, 3 minggu mulai besok jam 08.00-09.40
+        self.jadwal, _ = self.s.buat_jadwal_tetap(
+            self.admin, self.r101, self.besok, time(8, 0), time(9, 40),
+            DetailBooking(keperluan="Basis Data", mata_kuliah=self.mk, kelas=self.kelas), jumlah_minggu=3)
+        self.pertemuan1 = self.jadwal.pertemuan.order_by("tanggal").first()
+
+    def batasan(self, **kw):
+        dasar = dict(tanggal_dari=self.besok, tanggal_sampai=self.besok, durasi_menit=100,
+                     jam_paling_awal=time(7, 0), jam_paling_akhir=time(12, 0), jumlah_pilihan=10)
+        dasar.update(kw)
+        return Batasan(**dasar)
+
+
+class MesinPenjadwalTes(DasarAI):
+    def test_tidak_memilih_jam_kuliah_kelas_atau_jam_sibuk_dosen(self):
+        # dosen punya rapat jam 10.00-12.00 besok
+        self.booking(self.dosen, time(10, 0), time(12, 0), ruang=self.r_kecil)
+        hasil = MesinPenjadwal([self.dosen], [self.kelas], self.mk).cari(self.batasan())
+        for k in hasil:
+            self.assertFalse(k.mulai < time(9, 40) and k.selesai > time(8, 0), "bentrok kuliah kelas")
+            self.assertFalse(k.mulai < time(12, 0) and k.selesai > time(10, 0), "bentrok rapat dosen")
+
+    def test_jadwal_pribadi_mahasiswa_ikut_dicek(self):
+        # korti (anggota kelas IKI) punya booking pribadi 07.00-12.00 di ruang lain -> kelas dianggap sibuk
+        self.s.buat_booking(self.korti, self.r_kecil, self.besok, time(7, 0), time(11, 0),
+                            DetailBooking(keperluan="Rapat himpunan"))
+        hasil = MesinPenjadwal([], [self.kelas]).cari(self.batasan())
+        self.assertTrue(all(k.mulai >= time(11, 0) for k in hasil))
+
+    def test_kapasitas_kurang_hanya_peringatan(self):
+        Ruangan.objects.exclude(pk=self.r_kecil.pk).update(aktif=False)
+        hasil = MesinPenjadwal([], [self.kelas]).cari(self.batasan(tanggal_dari=self.lusa, tanggal_sampai=self.lusa))
+        self.assertTrue(hasil)
+        self.assertFalse(hasil[0].kapasitas_cukup)
+        self.assertIn("Kapasitas", hasil[0].ke_dict()["peringatan"])
+
+    def test_hari_dilarang(self):
+        b = self.batasan(tanggal_sampai=self.besok + timedelta(days=6), hari_dilarang={self.besok.weekday()})
+        self.assertTrue(all(k.tanggal != self.besok for k in MesinPenjadwal([self.dosen]).cari(b)))
+
+    def test_susun_slot_konsultasi_menghindari_jam_sibuk(self):
+        slot = MesinPenjadwal([self.dosen], [self.kelas], self.mk).susun_slot(
+            self.batasan(jam_paling_awal=time(8, 0), jam_paling_akhir=time(11, 0)), 20, 60)
+        self.assertEqual(len(slot), 3)                       # maksimal 60 menit per hari
+        self.assertTrue(all(m >= time(9, 40) for _, m, _ in slot))
+
+
+class PindahJadwalTes(DasarAI):
+    def test_pindah_satu_pertemuan_dan_notifikasi(self):
+        baru = self.s.pindah_pertemuan(self.dosen, [self.pertemuan1], self.r101, self.besok, time(13, 0), time(14, 40))
+        self.pertemuan1.refresh_from_db()
+        self.assertEqual(self.pertemuan1.status, StatusBooking.DIBATALKAN)
+        self.assertEqual(baru.pemakai, self.kelas.kode)
+        self.assertEqual(Notifikasi.objects.filter(user=self.mhs).count(), 1)
+        self.assertFalse(Notifikasi.objects.filter(user=self.dosen).exists())   # pelaku tidak dinotifikasi
+        self.assertIn(baru, list(self.s.jadwal_rentang(self.mhs, self.besok, self.besok)))
+
+    def test_mahasiswa_lain_tidak_boleh_memindah(self):
+        dosen_lain = buat_user("dosen2", Role.DOSEN)
+        with self.assertRaises(BookingError):
+            self.s.pindah_pertemuan(dosen_lain, [self.pertemuan1], self.r101, self.besok, time(13, 0), time(14, 40))
+
+    def test_kuliah_gabungan_terlihat_di_kedua_kelas(self):
+        b = self.s.buat_booking(self.dosen, self.r101, self.lusa, time(13, 0), time(15, 0), DetailBooking(
+            keperluan="Kuliah gabungan", pemakai_tipe="KELAS", pemakai=self.kelas.kode, kelas_tambahan=(self.kelas_lain,)))
+        self.assertIn(b, list(self.s.jadwal_rentang(self.mhs_lain, self.lusa, self.lusa)))
+        self.assertIn("+", b.pemakai_tampil)
+
+    def test_pindah_permanen(self):
+        baru, jumlah = self.s.pindah_jadwal_tetap(self.dosen, self.jadwal, self.lusa, time(13, 0), time(14, 40), self.r101)
+        self.jadwal.refresh_from_db()
+        self.assertEqual(self.jadwal.status, StatusBooking.DIBATALKAN)
+        self.assertEqual(baru.status, StatusBooking.AKTIF)
+        self.assertEqual(baru.kelas, self.kelas)
+        self.assertGreaterEqual(jumlah, 1)
+        self.assertTrue(Notifikasi.objects.filter(user=self.mhs).exists())
+
+
+class AsistenTes(DasarAI):
+    def kirim(self, user, balasan, teks="halo"):
+        return AsistenService(KlienPalsu(balasan)).kirim(user, teks)
+
+    def test_tanya_jadwal(self):
+        klien = KlienPalsu([panggil("jadwal_saya", tanggal_dari=str(self.besok)), jawab("Besok ada Basis Data.")])
+        p = AsistenService(klien).kirim(self.mhs, "jadwalku besok?")
+        self.assertEqual(p.isi, "Besok ada Basis Data.")
+        hasil_alat = json.loads(klien.terkirim[1][-1]["content"])
+        self.assertEqual(hasil_alat["jadwal"][0]["keperluan"], "Basis Data")
+
+    def test_alat_ubah_hanya_membuat_rencana_sampai_disetujui(self):
+        arg = dict(ruangan="R101", tanggal=str(self.lusa), jam_mulai="13:00", jam_selesai="15:00",
+                   keperluan="Kuliah tambahan", kelas=[self.kelas.kode])
+        self.kirim(self.dosen, [panggil("ajukan_booking", **arg), jawab("Rencana dibuat.")])
+        r = RencanaAI.objects.get()
+        self.assertEqual(r.status, RencanaAI.Status.MENUNGGU)
+        self.assertFalse(Booking.objects.filter(tanggal=self.lusa).exists())   # uji coba di-rollback
+        AsistenService.jalankan_rencana(self.dosen, r)
+        self.assertEqual(r.status, RencanaAI.Status.DIJALANKAN)
+        self.assertTrue(Booking.objects.filter(tanggal=self.lusa, keperluan="Kuliah tambahan").exists())
+
+    def test_mode_langsung(self):
+        self.dosen.mode_ai = ModeAI.LANGSUNG
+        self.dosen.save()
+        self.kirim(self.dosen, [panggil("ajukan_pindah_pertemuan", pertemuan_ids=[self.pertemuan1.pk], ruangan="R101",
+                                        tanggal=str(self.lusa), jam_mulai="13:00", jam_selesai="14:40"), jawab("Sudah.")])
+        self.assertEqual(RencanaAI.objects.get().status, RencanaAI.Status.DIJALANKAN)
+        self.pertemuan1.refresh_from_db()
+        self.assertEqual(self.pertemuan1.status, StatusBooking.DIBATALKAN)
+
+    def test_rencana_bentrok_dengan_jadwal_kelas_ditolak(self):
+        klien = KlienPalsu([panggil("ajukan_booking", ruangan="R102", tanggal=str(self.besok), jam_mulai="08:00",
+                                    jam_selesai="09:00", keperluan="Asistensi", kelas=[self.kelas.kode]), jawab("Maaf.")])
+        AsistenService(klien).kirim(self.dosen, "booking")
+        self.assertIn("Bentrok", json.loads(klien.terkirim[1][-1]["content"])["error"])
+        self.assertFalse(RencanaAI.objects.exists())
+
+    def test_ai_tidak_bisa_melebihi_hak_user(self):
+        klien = KlienPalsu([panggil("ajukan_booking", ruangan="R101", tanggal=str(self.lusa), jam_mulai="13:00",
+                                    jam_selesai="14:00", keperluan="x"), jawab("Tidak bisa.")])
+        AsistenService(klien).kirim(self.mhs, "booking ruang")
+        self.assertIn("tidak tersedia", json.loads(klien.terkirim[1][-1]["content"])["error"])
+
+    def test_cari_waktu_dari_pertemuan(self):
+        klien = KlienPalsu([panggil("cari_waktu_kosong", pertemuan_ids=[self.pertemuan1.pk],
+                                    tanggal_dari=str(self.besok), tanggal_sampai=str(self.besok),
+                                    jam_paling_akhir="18:00"), jawab("Ini pilihannya.")])
+        AsistenService(klien).kirim(self.dosen, "pindahkan kuliah besok")
+        hasil = json.loads(klien.terkirim[1][-1]["content"])
+        self.assertEqual(hasil["dicek_untuk"]["durasi_menit"], 100)
+        self.assertTrue(hasil["pilihan"])
+        self.assertTrue(all(p["jam_selesai"] <= "18:00" for p in hasil["pilihan"]))
+
+    def test_susun_slot_lewat_ai(self):
+        self.kirim(self.dosen, [panggil("susun_slot_konsultasi", tanggal_dari=str(self.besok), tanggal_sampai=str(self.besok),
+                                        durasi_slot_menit=15, lokasi="Ruang dosen", maks_menit_per_hari=60),
+                                jawab("Siap.")])
+        r = RencanaAI.objects.get()
+        AsistenService.jalankan_rencana(self.dosen, r)
+        self.assertEqual(SlotKonsultasi.objects.filter(dosen=self.dosen).count(), 4)
+
+    @override_settings(AI_KUOTA_HARIAN=1)
+    def test_kuota_harian(self):
+        self.kirim(self.mhs, [jawab("ok")])
+        with self.assertRaises(ValueError):
+            self.kirim(self.mhs, [jawab("ok")])
+
+    def test_admin_impor_lewat_ai(self):
+        csv_salah = "nama,gedung,kapasitas\nLab Baru,B,abc"
+        csv_benar = "nama,gedung,kapasitas,fasilitas,aktif\nLab Baru,B,30,,ya"
+        klien = KlienPalsu([panggil("ajukan_impor", nama_file="ruangan.csv", isi_csv=csv_salah),
+                            panggil("ajukan_impor", nama_file="ruangan.csv", isi_csv=csv_benar), jawab("Siap diimpor.")])
+        AsistenService(klien).kirim(self.admin, "tambahkan lab baru")
+        self.assertIn("error", json.loads(klien.terkirim[1][-1]["content"]))
+        r = RencanaAI.objects.get()
+        self.assertFalse(Ruangan.objects.filter(nama="Lab Baru").exists())
+        AsistenService.jalankan_rencana(self.admin, r)
+        self.assertTrue(Ruangan.objects.filter(nama="Lab Baru", kapasitas=30).exists())
+
+
+class HalamanAsistenTes(DasarAI):
+    def test_halaman_dan_api(self):
+        self.client.force_login(self.mhs)
+        with override_settings(AI_API_KEY=""):
+            r = self.client.get("/asisten/")
+            self.assertContains(r, "belum diaktifkan")
+            r = self.client.get("/api/v1/asisten/")
+            self.assertFalse(r.json()["aktif"])
+        Notifikasi.kirim([self.mhs], "Tes")
+        self.assertEqual(self.client.get("/api/v1/notifikasi/").json()["belum_dibaca"], 1)
+        self.assertContains(self.client.get("/akun/notifikasi/"), "Tes")
+        self.assertEqual(self.client.get("/api/v1/notifikasi/").json()["belum_dibaca"], 0)
+
+    def test_rencana_orang_lain_tidak_bisa_disetujui(self):
+        r = RencanaAI.objects.create(user=self.dosen, alat="ajukan_booking", judul="x", rincian="", data={})
+        self.client.force_login(self.korti)
+        self.assertEqual(self.client.post(f"/asisten/rencana/{r.pk}/setujui/").status_code, 404)
+
+    def test_ekstrak_excel(self):
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        wb.active.append(["NIM", "Nama"])
+        wb.active.append(["2451", "Budi"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        teks = berkas.ekstrak(SimpleUploadedFile("data.xlsx", buf.getvalue()))
+        self.assertIn("2451,Budi", teks)

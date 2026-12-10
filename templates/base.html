@@ -20,6 +20,7 @@
     <span class="hanya-pro">Halo, {{ user.nama }} ({{ user.role }})</span>
     <form method="post" action="{% url 'akun:ganti_mode' %}" class="hanya-pro">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="tombol kecil garis-putih" type="submit" title="Kembali ke mode biasa">Mode biasa</button></form>
     <form method="post" action="{% url 'akun:logout' %}" class="hanya-pro">{% csrf_token %}<button class="tombol kecil putih" type="submit">Logout</button></form>
+    <a href="{% url 'akun:notifikasi' %}" title="Notifikasi" class="lonceng">{% ikon "lonceng" %}{% if jumlah_notif %}<span class="angka-notif">{{ jumlah_notif }}</span>{% endif %}</a>
     <a href="{% url 'akun:profil' %}" title="Profil" class="bukan-pro"><span class="avatar">{{ user.inisial }}</span></a>
   </div>
 </header>

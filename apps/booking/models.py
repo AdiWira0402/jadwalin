@@ -221,6 +221,8 @@ class Booking(models.Model):
     mata_kuliah = models.ForeignKey("akademik.MataKuliah", on_delete=models.SET_NULL, null=True, blank=True)
     pemakai_tipe = models.CharField(max_length=12, choices=PemakaiTipe.choices, blank=True)
     pemakai = models.CharField("dipakai oleh", max_length=100, blank=True)
+    kelas_tambahan = models.ManyToManyField("akademik.Kelas", blank=True, related_name="booking_gabungan",
+                                            help_text="Kelas lain yang ikut (kuliah gabungan)")
     catatan = models.CharField(max_length=200, blank=True)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
 
@@ -264,7 +266,12 @@ class Booking(models.Model):
             from apps.akademik.models import Kelas
 
             k = Kelas.objects.filter(kode=self.pemakai).select_related("prodi").first()
-            return k.nama_tampil if k else self.pemakai
+            nama = k.nama_tampil if k else self.pemakai
+            if self.pk:
+                lain = [x.nama_tampil for x in self.kelas_tambahan.select_related("prodi")]
+                if lain:
+                    nama = " + ".join([nama] + lain)
+            return nama
         return self.pemakai or "-"
 
     def posisi_antrean(self):

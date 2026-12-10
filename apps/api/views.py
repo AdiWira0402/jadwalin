@@ -136,3 +136,71 @@ def ambil_konsultasi(request, pk):
     except BookingError as e:
         return _error(e)
     return Response(BookingSerializer(b).data, status=201)
+
+
+# ----------------------------------------------------------------------
+# Asisten AI dan notifikasi (dipakai aplikasi Flutter)
+# ----------------------------------------------------------------------
+def _rencana_json(r):
+    return {"id": str(r.pk), "judul": r.judul, "rincian": r.baris_rincian, "peringatan": r.peringatan,
+            "status": r.status, "status_tampil": r.get_status_display(), "hasil": r.hasil,
+            "tautan": r.data.get("_tautan", "")}
+
+
+def _pesan_json(p):
+    return {"id": p.pk, "peran": p.peran, "isi": p.isi, "lampiran": p.lampiran, "waktu": p.dibuat_pada,
+            "rencana": [_rencana_json(r) for r in p.rencana.all()]}
+
+
+@api_view(["GET", "POST"])
+@permission_classes(IZIN)
+def asisten(request):
+    """GET: riwayat chat. POST: {pesan} (+ file 'berkas' multipart) -> balasan AI + rencana."""
+    from apps.asisten import berkas, llm
+    from apps.asisten.layanan import AsistenService
+    from apps.asisten.models import PesanAI
+
+    if request.method == "POST":
+        try:
+            f = request.FILES.get("berkas")
+            isi_file = berkas.ekstrak(f) if f else ""
+            p = AsistenService().kirim(request.user, request.data.get("pesan", ""), isi_file, f.name if f else "")
+        except (ValueError, llm.AIError) as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"balasan": _pesan_json(p), "sisa_kuota": AsistenService.sisa_kuota(request.user)})
+    riwayat = list(PesanAI.objects.filter(user=request.user).prefetch_related("rencana")
+                   .order_by("-dibuat_pada", "-id")[:40])[::-1]
+    return Response({"aktif": llm.ai_aktif(), "mode": request.user.mode_ai,
+                     "sisa_kuota": AsistenService.sisa_kuota(request.user),
+                     "pesan": [_pesan_json(p) for p in riwayat]})
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def rencana(request, pk, aksi):
+    """aksi = setujui / batal"""
+    from apps.asisten.layanan import AsistenService
+    from apps.asisten.models import RencanaAI
+
+    if aksi not in ("setujui", "batal"):
+        return Response({"detail": "Aksi harus setujui atau batal."}, status=404)
+    r = get_object_or_404(RencanaAI, pk=pk, user=request.user)
+    try:
+        r = AsistenService.jalankan_rencana(request.user, r) if aksi == "setujui" else \
+            AsistenService.batalkan_rencana(request.user, r)
+    except BookingError as e:
+        return _error(e)
+    return Response(_rencana_json(r))
+
+
+@api_view(["GET", "POST"])
+@permission_classes(IZIN)
+def notifikasi(request):
+    """GET: daftar notifikasi. POST: tandai semua sudah dibaca."""
+    qs = request.user.notifikasi.all()
+    if request.method == "POST":
+        qs.filter(dibaca=False).update(dibaca=True)
+        return Response({"ok": True})
+    return Response({"belum_dibaca": qs.filter(dibaca=False).count(), "notifikasi": [
+        {"id": n.pk, "judul": n.judul, "isi": n.isi, "tautan": n.tautan, "dibaca": n.dibaca, "waktu": n.dibuat_pada}
+        for n in qs[:50]]})

@@ -6,6 +6,22 @@ sehingga bisa dibuka di HP, tablet, dan laptop, dan bisa di-*install* ke layar u
 
 > Versi aplikasi hanya tampil di **Profil → Tentang aplikasi**.
 
+### Yang baru di v3: Asisten AI
+- Menu baru **Asisten AI** untuk semua role. User cukup menulis kalimat biasa, misalnya *"Kuliah Algoritma Senin depan
+  aku tidak bisa, carikan pengganti minggu itu, jangan lewat jam 6 sore"*.
+- **Mesin penjadwal** mencari waktu yang kosong untuk **dosen dan semua mahasiswa kelas terkait sekaligus**, plus ruangan
+  dan hari libur. Bisa untuk **satu pertemuan** atau **pindah permanen** (semua pertemuan sisa semester), dan bisa **kuliah gabungan**.
+- **Kapasitas ruangan kurang** hanya memberi **peringatan**. User tetap boleh memilih.
+- **Dua mode izin** (Profil, atau tombol di halaman Asisten): **Tanya dulu** (setiap perubahan menunggu tombol *Setujui*)
+  dan **Langsung jalankan** (AI langsung menjalankan kalau hanya ada satu pilihan yang cocok).
+- **Notifikasi** (ikon lonceng) ke mahasiswa dan dosen terkait saat jadwal kuliah dipindah.
+- **Dosen:** susun banyak **slot konsultasi** dalam hitungan detik dari jam kosongnya.
+- **Admin:** lampirkan file **Excel / CSV / PDF / Word / teks** berantakan, AI merapikannya ke format CSV Jadwalin, sistem
+  menjalankan pratinjau impor, admin tinggal menekan *Setujui*.
+- Penyedia AI bisa diganti lewat `.env` (default **Gemini Flash gratis**). Ada **kuota pesan per user per hari**.
+- **API untuk Flutter**: `/api/v1/asisten/`, `/api/v1/asisten/rencana/<id>/setujui/`, `/api/v1/notifikasi/`.
+- Penjelasan lengkap cara kerjanya ada di **bagian 16**.
+
 ### Yang baru di v2
 - **Login:** ikon mata untuk lihat/sembunyikan password. Link **Lupa password? Hubungi admin** membuka form permintaan reset.
 - **Permintaan reset aman:** form ini **tidak mengubah apa pun** secara otomatis. Permintaan masuk ke **Data Master → Permintaan reset**,
@@ -38,6 +54,7 @@ sehingga bisa dibuka di HP, tablet, dan laptop, dan bisa di-*install* ke layar u
 13. Testing
 14. Online-kan (deploy)
 15. Pertanyaan yang mungkin ditanyakan dosen
+16. Asisten AI (v3): cara mengaktifkan dan cara kerjanya
 
 ---
 
@@ -77,7 +94,8 @@ jadwalin/
 │   ├── akademik/             Fakultas, Jurusan, Prodi, Kelas, Mata Kuliah, Pengampu, Jam Kuliah, Semester, Libur
 │   ├── booking/              Ruangan, Slot Konsultasi, Booking, Jadwal Tetap, BookingService (aturan bisnis), tes
 │   ├── master/               Kelola data master: cari, filter, CRUD, aksi massal, impor/ekspor CSV
-│   ├── api/                  REST API untuk aplikasi native
+│   ├── api/                  REST API untuk aplikasi native (termasuk chat AI untuk Flutter)
+│   ├── asisten/              Asisten AI: alat untuk AI, alur percakapan, rencana Setujui, baca file
 │   └── core/                 dashboard kalender, komponen grid jam, menu, keamanan, data awal
 ├── templates/                halaman HTML
 ├── static/                   CSS, JavaScript, ikon, logo, service worker PWA
@@ -159,6 +177,8 @@ saat login pertama (kecuali dibuat dengan `--demo`).
 
 | Menu | Admin | Dosen | Korti | Mahasiswa | Organisasi |
 |---|:-:|:-:|:-:|:-:|:-:|
+| **Asisten AI**: tanya jadwal, cari waktu kosong untuk dosen + mahasiswa, booking/pindah kuliah/slot konsultasi/impor lewat chat | semua + impor data | pindah kuliah + slot konsultasi | booking kelas | tanya + ambil konsultasi | booking |
+| **Notifikasi** (lonceng): pemberitahuan saat jadwal kuliah dipindah | ✔ | ✔ | ✔ | ✔ | ✔ |
 | **Dashboard** (dulu Jadwal Ruang): kalender ruangan × jam per hari, hari otomatis dari tanggal, filter gedung, ketuk area kosong untuk booking | ✔ | ✔ | ✔ | lihat | ✔ |
 | **Cari Ruang**: tanggal + hari, jam, kapasitas, gedung | ✔ | ✔ | ✔ | | ✔ |
 | **Booking** sekali (insidental), MK opsional, "Dipakai oleh" (kelas/organisasi/umum), antre kalau penuh | ✔ | ✔ | ✔ | | ✔ |
@@ -311,6 +331,9 @@ Mengacu ke OWASP Top 10:
 | POST | `/api/v1/booking/<id>/batal/` | Batalkan |
 | GET | `/api/v1/konsultasi/` | Slot konsultasi |
 | POST | `/api/v1/konsultasi/<id>/ambil/` | Ambil slot (`kode_akses`, `antre`) |
+| GET/POST | `/api/v1/asisten/` | Riwayat chat AI / kirim `pesan` (+ file `berkas`, multipart) |
+| POST | `/api/v1/asisten/rencana/<id>/setujui/` atau `.../batal/` | Setujui atau batalkan rencana dari AI |
+| GET/POST | `/api/v1/notifikasi/` | Daftar notifikasi / tandai semua sudah dibaca |
 
 Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `bisa_antre: true`.
 
@@ -319,10 +342,15 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-31 tes otomatis di `apps/booking/tests.py`: polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+52 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
-header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin). Semua lulus di SQLite dan MySQL/MariaDB.
+header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin).
+`apps/asisten/tests.py` (21 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
+peringatan kapasitas, susun slot konsultasi), pindah satu pertemuan / permanen / kuliah gabungan, notifikasi, hak akses
+pindah jadwal, alur AI memakai **KlienPalsu** (tanpa internet): tanya jadwal, rencana baru jalan setelah disetujui,
+mode langsung, rencana bentrok ditolak, AI tidak bisa melebihi hak user, kuota harian, impor data oleh admin,
+API asisten & notifikasi, dan membaca file Excel.
 
 ## 14. Online-kan (deploy)
 
@@ -361,3 +389,103 @@ error ditampilkan per file + nomor baris.
 
 **Bagaimana menambah role baru?** Buat class turunan `User` (proxy model), override method yang berbeda, daftarkan di
 `User.kelas_peran()`. Kode lain tidak perlu diubah (prinsip open/closed).
+
+
+## 16. Asisten AI (v3): cara mengaktifkan dan cara kerjanya
+
+### 16.1 Mengaktifkan (Gemini gratis)
+1. Buka **https://aistudio.google.com/apikey**, login dengan akun Google, klik **Create API key**, lalu salin key-nya.
+2. Buka file `.env`, isi:
+   ```
+   AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+   AI_MODEL=gemini-3.8-flash
+   AI_API_KEY=isi-key-dari-ai-studio
+   AI_KUOTA_HARIAN=30
+   ```
+3. Install library baru lalu jalankan migrasi (sekali saja):
+   ```bat
+   pip install -r requirements.txt
+   python manage.py migrate
+   ```
+4. Jalankan ulang server. Menu **Asisten AI** sekarang bisa dipakai.
+
+Catatan:
+- Nama model bisa berubah. Kalau muncul error model tidak ditemukan, lihat nama model Flash yang tersedia di AI Studio.
+- Batas gratis Gemini dihitung **per project** dan bisa dilihat di AI Studio. Cukup untuk demo dan uji coba, belum tentu
+  cukup untuk ribuan user.
+- Data yang dikirim lewat versi gratis boleh dipakai Google untuk meningkatkan produknya. Untuk data dummy, ini aman.
+- Ganti penyedia cukup ubah `.env`, tanpa ubah kode. Contoh DeepSeek: `AI_BASE_URL=https://api.deepseek.com`,
+  `AI_MODEL=deepseek-flash`. Qwen: `AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1`, `AI_MODEL=qwen-plus`.
+- `AI_API_KEY` kosong = fitur AI mati, fitur lain tetap jalan normal.
+
+### 16.2 Prinsip desain: AI = penerjemah, kode = pengambil keputusan
+AI **tidak pernah** menulis ke database. Pembagian tugasnya:
+
+| Tugas | Dikerjakan oleh | File |
+|---|---|---|
+| Memahami kalimat user ("jangan lewat jam 6", "minggu depan") dan mengubahnya ke parameter | AI | (penyedia AI) |
+| Mencari waktu kosong untuk dosen + semua mahasiswa + ruangan + libur | **Kode Python** | `apps/booking/penjadwal.py` |
+| Mengecek aturan (bentrok, batas jam, hak akses, kuota konsultasi) | **Kode Python** | `apps/booking/services.py` |
+| Menjelaskan hasil ke user dengan bahasa biasa | AI | (penyedia AI) |
+
+Alasannya: AI bisa salah hitung atau "mengarang". Pencarian jadwal yang ditulis sebagai kode biasa **pasti benar**,
+**bisa dites otomatis**, dan **bisa dijelaskan baris per baris**.
+
+### 16.3 Alur satu pesan
+```
+User menulis pesan
+  └─ AsistenService.kirim()                     apps/asisten/layanan.py
+       ├─ cek kuota harian
+       ├─ kirim ke AI: instruksi + riwayat + daftar ALAT sesuai role
+       └─ ulangi (maks 8x):
+            AI memanggil alat?
+              ├─ alat baca  (jadwal_saya, cari_waktu_kosong, ...) → jalankan, hasil dikirim balik ke AI
+              └─ alat ubah  (ajukan_booking, ajukan_pindah_pertemuan, ...)
+                   ├─ siapkan()   → cek argumen, buat ringkasan rencana
+                   ├─ uji coba    → eksekusi lalu ROLLBACK (seperti pratinjau impor CSV)
+                   ├─ simpan RencanaAI (status Menunggu)
+                   └─ mode Langsung? → jalankan sekarang
+            AI menjawab teks → simpan, tampilkan + kartu rencana [Setujui] [Batal]
+```
+
+### 16.4 Daftar alat (`apps/asisten/alat.py`)
+
+| Alat | Jenis | Siapa |
+|---|---|---|
+| `jadwal_saya`, `hari_libur`, `daftar_ruangan`, `jadwal_ruangan`, `ruang_kosong`, `daftar_kelas` | baca | semua |
+| `cari_waktu_kosong` (mesin penjadwal) | baca | yang boleh booking ruangan |
+| `daftar_slot_konsultasi` | baca | mahasiswa, korti |
+| `format_csv` | baca | admin |
+| `ajukan_booking`, `ajukan_batal_booking` | ubah | yang boleh booking ruangan / pemilik booking |
+| `ajukan_pindah_pertemuan`, `ajukan_pindah_jadwal_tetap` | ubah | dosen pengampu, admin |
+| `susun_slot_konsultasi` | ubah | dosen |
+| `ajukan_ambil_konsultasi` | ubah | mahasiswa, korti |
+| `ajukan_impor` | ubah | admin |
+
+Hak akses memakai method role yang sudah ada (`boleh_booking_ruangan()`, `adalah_admin()`, ...). Mahasiswa yang
+menyuruh AI membooking ruangan akan ditolak, karena alat itu memang tidak diberikan ke akunnya.
+
+### 16.5 Konsep OOP di fitur AI
+- **Abstract class:** `Alat` (dan turunannya `AlatBaca`, `AlatUbah`), `KlienAI` di `llm.py`.
+- **Polymorphism:** setiap alat meng-override `boleh()`, `jalankan()` / `siapkan()` / `eksekusi()`. `AsistenService`
+  memanggilnya tanpa tahu alat apa itu.
+- **Inheritance:** `KlienOpenAI` (internet) dan `KlienPalsu` (untuk tes) sama-sama turunan `KlienAI`.
+- **Dataclass / parameter object:** `Batasan` dan `Kandidat` di `penjadwal.py`.
+- **Encapsulation:** `MesinPenjadwal` menyembunyikan cara menghitung jadwal sibuk; pemanggil cukup `cari(batasan)`.
+
+### 16.6 Mesin penjadwal (`apps/booking/penjadwal.py`)
+Untuk setiap tanggal dalam rentang (kecuali libur, hari/tanggal yang dilarang) dan setiap jam mulai sesi kuliah:
+1. Lewati kalau waktunya sudah lewat atau bertabrakan dengan jadwal **dosen** (booking, slot konsultasi, kuliah yang
+   diampu) atau **kelas** (jadwal tetap, booking kelas, kuliah gabungan, booking pribadi mahasiswa di kelas itu).
+2. Untuk pindah permanen (`mingguan`), cek hal yang sama untuk **setiap minggu** sampai akhir semester.
+3. Pilih **ruangan terkecil yang muat**. Kalau tidak ada yang muat, pilih yang terbesar dan beri **peringatan**.
+4. Maksimal 2 pilihan per hari supaya pilihannya bervariasi.
+
+### 16.7 Keamanan fitur AI
+- AI hanya bisa memanggil alat sesuai role, dan setiap alat mengecek ulang semua argumen.
+- Setiap aksi tetap lewat `BookingService` (aturan sama persis dengan tombol biasa) dan tercatat di **Log aktivitas**
+  dengan aksi `ai_rencana`.
+- Mode bawaan **Tanya dulu**: tidak ada data yang berubah tanpa user menekan Setujui.
+- Isi file unggahan diperlakukan sebagai **data**, bukan perintah (instruksi ke AI menyebut ini).
+- Kuota pesan per user per hari (`AI_KUOTA_HARIAN`) mencegah biaya membengkak.
+- File dibatasi 5 MB, jenis `.txt .csv .xlsx .pdf .docx`. PDF hasil scan (gambar) belum didukung.

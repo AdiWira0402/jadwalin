@@ -13,6 +13,7 @@ class ItemMenu:
 
 class Menu(Enum):
     DASHBOARD = ItemMenu("dashboard", "Dashboard", "core:beranda", "grid")
+    ASISTEN = ItemMenu("asisten", "Asisten AI", "asisten:chat", "ai")
     CARI = ItemMenu("cari", "Cari Ruang", "booking:cari", "search")
     BOOKING = ItemMenu("booking", "Booking", "booking:baru", "plus")
     JADWAL_SAYA = ItemMenu("jadwal_saya", "Jadwal Saya", "akun:jadwal_saya", "calendar")

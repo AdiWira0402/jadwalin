@@ -1,0 +1,63 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Asisten AI{% endblock %}
+{% block isi %}
+<div class="kepala-hal">
+  <h1>{% ikon "ai" %} Asisten AI</h1>
+  <div class="aksi">
+    <form method="post" action="{% url 'asisten:ganti_mode' %}">{% csrf_token %}
+      <button class="tombol garis kecil" type="submit" title="Ganti izin asisten">
+        Izin: {% if mode_langsung %}Langsung jalankan{% else %}Tanya dulu{% endif %}</button></form>
+    {% if riwayat %}<form method="post" action="{% url 'asisten:hapus_riwayat' %}" data-konfirmasi="Hapus semua riwayat chat?">{% csrf_token %}
+      <button class="tombol garis kecil" type="submit">{% ikon "sampah" %} Hapus riwayat</button></form>{% endif %}
+  </div>
+</div>
+
+{% if not ai_aktif %}
+  <div class="banner">{% ikon "info" %} Asisten AI belum diaktifkan. Admin perlu mengisi <code>AI_API_KEY</code> di file <code>.env</code> (lihat Panduan bagian Asisten AI).</div>
+{% endif %}
+
+<section class="chat" id="chat">
+  {% if not riwayat %}
+    <div class="kartu chat-sambutan">
+      <p><b>Halo, {{ user.nama }}!</b> {% if user.boleh_booking_ruangan %}Aku bisa membaca jadwalmu, mencari waktu yang kosong untuk dosen dan semua mahasiswa sekaligus,
+        lalu menyiapkan booking{% if user.role == "DOSEN" %}, pemindahan kuliah, dan slot konsultasi{% elif user.adalah_admin %}, pemindahan kuliah, dan impor data dari file{% endif %}.{% else %}Aku bisa menjawab pertanyaan tentang jadwal kuliahmu, hari libur, dan slot konsultasi, lalu menyiapkan pengambilan slot konsultasi.{% endif %}</p>
+      <p class="redup">{% if mode_langsung %}Mode <b>Langsung jalankan</b>: kalau pilihannya cuma satu yang cocok, aku langsung menjalankannya.{% else %}Mode <b>Tanya dulu</b>: setiap perubahan menunggu kamu menekan <b>Setujui</b>.{% endif %}</p>
+      <p class="redup" style="margin-bottom:.25rem">Contoh:</p>
+      <div class="contoh-chat">{% for c in contoh %}<button type="button" class="chip" data-isi-chat="{{ c }}">{{ c }}</button>{% endfor %}</div>
+    </div>
+  {% endif %}
+
+  {% for p in riwayat %}
+    <div class="gelembung {% if p.peran == 'user' %}saya{% else %}ai{% endif %}">
+      <div class="teks">{{ p.isi|linebreaksbr }}</div>
+      {% if p.lampiran %}<div class="lampiran">{% ikon "klip" %} {{ p.lampiran }}</div>{% endif %}
+      <small class="redup">{{ p.dibuat_pada|date:"d M H.i" }}</small>
+    </div>
+    {% for r in p.rencana.all %}
+      <div class="rencana kartu status-{{ r.status|lower }}">
+        <div class="rencana-kepala"><b>{{ r.judul }}</b> <span class="lencana">{{ r.get_status_display }}</span></div>
+        <ul>{% for b in r.baris_rincian %}<li>{{ b }}</li>{% endfor %}</ul>
+        {% if r.peringatan %}<p class="peringatan">{% ikon "info" %} {{ r.peringatan }}</p>{% endif %}
+        {% if r.hasil %}<p class="redup">{{ r.hasil }}{% if r.data|get:"_tautan" %} · <a href="{{ r.data|get:'_tautan' }}">Lihat</a>{% endif %}</p>{% endif %}
+        {% if r.status == "MENUNGGU" %}
+          <div class="baris-tombol">
+            <form method="post" action="{% url 'asisten:setujui' r.pk %}">{% csrf_token %}<button class="tombol" type="submit">{% ikon "cek" %} Setujui</button></form>
+            <form method="post" action="{% url 'asisten:batal' r.pk %}">{% csrf_token %}<button class="tombol garis" type="submit">Batal</button></form>
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% endfor %}
+  <div id="bawah-chat"></div>
+</section>
+
+<form method="post" enctype="multipart/form-data" class="kotak-chat" id="form-chat">{% csrf_token %}
+  <label class="tombol garis ikon-saja" title="Lampirkan file (Excel, CSV, PDF, Word, teks)">{% ikon "klip" %}
+    <input type="file" name="berkas" accept=".txt,.csv,.xlsx,.pdf,.docx" hidden data-nama-file="nama-file"></label>
+  <div class="isi-kotak">
+    <textarea name="pesan" rows="2" maxlength="2000" placeholder="Tulis permintaanmu..." id="pesan-chat"{% if not ai_aktif or not sisa_kuota %} disabled{% endif %}></textarea>
+    <small class="redup"><span id="nama-file"></span> Sisa kuota hari ini: {{ sisa_kuota }} pesan</small>
+  </div>
+  <button class="tombol ikon-saja" type="submit" title="Kirim"{% if not ai_aktif or not sisa_kuota %} disabled{% endif %}>{% ikon "kirim" %}</button>
+</form>
+{% endblock %}

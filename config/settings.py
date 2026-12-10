@@ -35,7 +35,7 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "")
 
 # Versi aplikasi. Hanya ditampilkan di Profil > Tentang aplikasi.
 APP_NAME = "Jadwalin"
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.0.0"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "apps.booking",
     "apps.master",
     "apps.api",
+    "apps.asisten",
 ]
 
 MIDDLEWARE = [
@@ -211,3 +212,15 @@ LOGGING = {
 JAM_BUKA = os.getenv("JAM_BUKA", "07:00")
 JAM_TUTUP = os.getenv("JAM_TUTUP", "23:20")
 BATAS_JAM_INSIDENTAL = 4
+
+# ---------------------------------------------------------------------------
+# Asisten AI. Semua penyedia memakai format OpenAI Chat Completions.
+#   Gemini (gratis) : AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+#   DeepSeek        : AI_BASE_URL=https://api.deepseek.com   AI_MODEL=deepseek-flash
+#   Qwen            : AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1  AI_MODEL=qwen-plus
+# AI_API_KEY kosong = fitur asisten nonaktif (aplikasi lain tetap jalan).
+# ---------------------------------------------------------------------------
+AI_BASE_URL = os.getenv("AI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+AI_MODEL = os.getenv("AI_MODEL", "gemini-3.8-flash")
+AI_API_KEY = os.getenv("AI_API_KEY", "")
+AI_KUOTA_HARIAN = int(os.getenv("AI_KUOTA_HARIAN", "30"))

@@ -14,4 +14,5 @@ urlpatterns = [
     path("permintaan-reset/", views.permintaan_reset, name="permintaan_reset"),
     path("permintaan-reset/<int:pk>/", views.proses_reset, name="proses_reset"),
     path("mode/", views.ganti_mode, name="ganti_mode"),
+    path("notifikasi/", views.notifikasi, name="notifikasi"),
 ]

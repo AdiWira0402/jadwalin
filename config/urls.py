@@ -11,6 +11,7 @@ urlpatterns = [
     path("booking/", include("apps.booking.urls")),
     path("master/", include("apps.master.urls")),
     path("api/v1/", include("apps.api.urls")),
+    path("asisten/", include("apps.asisten.urls")),
     path("manifest.webmanifest", core_views.manifest, name="manifest"),
     path("sw.js", core_views.service_worker, name="sw"),
     path("django-admin/", admin.site.urls),

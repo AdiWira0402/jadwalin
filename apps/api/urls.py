@@ -14,4 +14,7 @@ urlpatterns = [
     path("booking/<int:pk>/batal/", views.batal, name="batal"),
     path("konsultasi/", views.konsultasi, name="konsultasi"),
     path("konsultasi/<int:pk>/ambil/", views.ambil_konsultasi, name="ambil_konsultasi"),
+    path("asisten/", views.asisten, name="asisten"),
+    path("asisten/rencana/<uuid:pk>/<str:aksi>/", views.rencana, name="rencana"),
+    path("notifikasi/", views.notifikasi, name="notifikasi"),
 ]

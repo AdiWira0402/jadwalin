@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Notifikasi{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>{% ikon "lonceng" %} Notifikasi</h1></div>
+{% for n in daftar %}
+  <div class="kartu notif {% if not n.dibaca %}baru{% endif %}">
+    <b>{{ n.judul }}</b> <small class="redup">{{ n.dibuat_pada|date:"d M Y H.i" }}</small>
+    {% if n.isi %}<p style="margin:.35rem 0 0">{{ n.isi }}</p>{% endif %}
+    {% if n.tautan %}<a href="{{ n.tautan }}">Lihat detail</a>{% endif %}
+  </div>
+{% empty %}
+  <p class="redup">Belum ada notifikasi.</p>
+{% endfor %}
+{% endblock %}

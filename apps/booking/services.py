@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Min, Q
 
 from apps.akademik.models import Semester, TanggalLibur
-from apps.akun.models import LogAktivitas, PemakaiTipe
+from apps.akun.models import LogAktivitas, Notifikasi, PemakaiTipe
 from apps.core import waktu
 
 from .models import Booking, JadwalTetap, JenisBooking, Resource, Ruangan, StatusBooking
@@ -41,6 +41,7 @@ class DetailBooking:
     antre_jika_penuh: bool = False
     sesi: str = ""
     kelas: object = None
+    kelas_tambahan: tuple = ()   # kelas lain yang ikut (kuliah gabungan)
 
 
 class BookingService:
@@ -110,6 +111,8 @@ class BookingService:
             keperluan=keperluan, jenis=jenis, status=status, mata_kuliah=detail.mata_kuliah,
             pemakai_tipe=pemakai_tipe, pemakai=pemakai,
         )
+        if detail.kelas_tambahan:
+            booking.kelas_tambahan.set(detail.kelas_tambahan)
         LogAktivitas.catat(user, "booking", f"{booking} status={status}")
         return booking
 
@@ -331,6 +334,119 @@ class BookingService:
         return jumlah
 
     # ------------------------------------------------------------------
+    # Pindah jadwal kuliah (dipakai asisten AI, aturannya tetap di sini)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def boleh_pindahkan(user, booking):
+        """Admin, pemilik booking, atau dosen pengampu MK + kelas pertemuan itu."""
+        if user.adalah_admin() or booking.user_id == user.pk:
+            return True
+        if user.role != "DOSEN" or not booking.mata_kuliah_id:
+            return False
+        kelas_kode = booking.jadwal_tetap.kelas.kode if booking.jadwal_tetap_id and booking.jadwal_tetap.kelas_id \
+            else booking.pemakai
+        return user.mengampu.filter(mata_kuliah_id=booking.mata_kuliah_id, kelas__kode=kelas_kode).exists()
+
+    @staticmethod
+    def kelas_booking(booking):
+        """Semua kelas yang ikut sebuah booking (kelas utama + kelas gabungan)."""
+        from apps.akademik.models import Kelas
+
+        hasil = []
+        if booking.jadwal_tetap_id and booking.jadwal_tetap.kelas_id:
+            hasil.append(booking.jadwal_tetap.kelas)
+        elif booking.pemakai_tipe == PemakaiTipe.KELAS and booking.pemakai:
+            k = Kelas.objects.filter(kode=booking.pemakai).first()
+            if k:
+                hasil.append(k)
+        hasil += [k for k in booking.kelas_tambahan.all() if k not in hasil]
+        return hasil
+
+    @transaction.atomic
+    def pindah_pertemuan(self, user, pertemuan, ruangan, tanggal, mulai, selesai, alasan=""):
+        """Batalkan satu/beberapa pertemuan lalu buat SATU kuliah pengganti.
+        Beberapa pertemuan (kelas berbeda) = kuliah gabungan di satu ruangan."""
+        if not pertemuan:
+            raise BookingError("Pilih pertemuan yang mau dipindah.")
+        kelas, mk = [], None
+        for b in pertemuan:
+            if not self.boleh_pindahkan(user, b):
+                raise BookingError(f"Kamu tidak berhak memindah {b.keperluan} {waktu.tanggal_panjang(b.tanggal)}.")
+            if b.status != StatusBooking.AKTIF or b.sudah_lewat:
+                raise BookingError(f"Pertemuan {waktu.tanggal_panjang(b.tanggal)} sudah tidak aktif atau sudah lewat.")
+            kelas += [k for k in self.kelas_booking(b) if k not in kelas]
+            mk = mk or b.mata_kuliah
+        lama = ", ".join(f"{waktu.tanggal_panjang(b.tanggal)} {b.jam_mulai:%H.%M}" for b in pertemuan)
+        for b in pertemuan:
+            self._kunci(b.resource_id)
+            b.status = StatusBooking.DIBATALKAN
+            b.catatan = f"Dipindah ke {waktu.tanggal_panjang(tanggal)} {mulai:%H.%M}"[:200]
+            b.save(update_fields=["status", "catatan"])
+            self.proses_antrean(b.resource_id, b.tanggal)
+        detail = DetailBooking(
+            keperluan=f"Kuliah pengganti {mk.nama if mk else pertemuan[0].keperluan}"[:200], mata_kuliah=mk,
+            pemakai_tipe=PemakaiTipe.KELAS if kelas else "", pemakai=kelas[0].kode if kelas else "",
+            kelas_tambahan=tuple(kelas[1:]))
+        baru = self.buat_booking(user, ruangan, tanggal, mulai, selesai, detail)
+        if alasan:
+            baru.catatan = alasan[:200]
+            baru.save(update_fields=["catatan"])
+        dosen = self._dosen_kelas(mk, kelas)
+        Notifikasi.kirim_ke_kelas(
+            kelas, f"Jadwal {mk.nama if mk else 'kuliah'} dipindah",
+            f"Pertemuan {lama} dipindah ke {waktu.tanggal_panjang(tanggal)} {mulai:%H.%M}-{selesai:%H.%M} "
+            f"di {ruangan.nama}." + (f" Alasan: {alasan}" if alasan else ""),
+            f"/booking/{baru.pk}/", dosen=dosen, kecuali=user)
+        LogAktivitas.catat(user, "pindah_pertemuan", f"{lama} -> {baru}")
+        return baru
+
+    @transaction.atomic
+    def pindah_jadwal_tetap(self, user, jadwal, mulai_tanggal, mulai, selesai, ruangan):
+        """Pindah permanen: sisa pertemuan lama dibatalkan, jadwal baru dibuat sampai akhir semester."""
+        contoh = jadwal.pertemuan.first()
+        if contoh is None or not self.boleh_pindahkan(user, contoh):
+            raise BookingError("Kamu tidak berhak memindah jadwal ini.")
+        if jadwal.status != StatusBooking.AKTIF:
+            raise BookingError("Jadwal ini sudah tidak aktif.")
+        if mulai_tanggal < waktu.hari_ini():
+            raise BookingError("Tanggal mulai jadwal baru sudah lewat.")
+        sisa = [b for b in jadwal.pertemuan.filter(status__in=StatusBooking.masih_berjalan(),
+                                                   tanggal__gte=waktu.hari_ini()) if not b.sudah_lewat]
+        for b in sisa:
+            b.status = StatusBooking.DIBATALKAN
+            b.catatan = "Jadwal dipindah permanen"
+        Booking.objects.bulk_update(sisa, ["status", "catatan"])
+        jadwal.status = StatusBooking.DIBATALKAN
+        jadwal.catatan = "Dipindah permanen"
+        jadwal.save(update_fields=["status", "catatan"])
+        detail = DetailBooking(keperluan=jadwal.keperluan, mata_kuliah=jadwal.mata_kuliah, kelas=jadwal.kelas,
+                               pemakai_tipe=jadwal.pemakai_tipe, pemakai=jadwal.pemakai)
+        if jadwal.semester_id:
+            baru, jumlah = self.buat_jadwal_tetap(user, ruangan, mulai_tanggal, mulai, selesai, detail,
+                                                  ikut_semester=True)
+        else:
+            baru, jumlah = self.buat_jadwal_tetap(user, ruangan, mulai_tanggal, mulai, selesai, detail,
+                                                  jumlah_minggu=max(1, min(24, len(sisa))))
+        for tgl in {b.tanggal for b in sisa}:
+            self.proses_antrean(jadwal.ruangan_id, tgl)
+        kelas = [jadwal.kelas] if jadwal.kelas_id else []
+        Notifikasi.kirim_ke_kelas(
+            kelas, f"Jadwal {jadwal.keperluan} pindah permanen",
+            f"Mulai {waktu.tanggal_panjang(mulai_tanggal)}: setiap {baru.nama_hari} {mulai:%H.%M}-{selesai:%H.%M} "
+            f"di {ruangan.nama} ({jumlah} pertemuan).", "/akun/jadwal-saya/",
+            dosen=self._dosen_kelas(jadwal.mata_kuliah, kelas), kecuali=user)
+        LogAktivitas.catat(user, "pindah_jadwal", f"{jadwal} -> {baru}")
+        return baru, jumlah
+
+    @staticmethod
+    def _dosen_kelas(mk, kelas):
+        if not mk or not kelas:
+            return []
+        from apps.akun.models import User
+
+        return list(User.objects.filter(mengampu__mata_kuliah=mk, mengampu__kelas__in=kelas).distinct())
+
+    # ------------------------------------------------------------------
     # Pencarian
     # ------------------------------------------------------------------
     def ruang_kosong(self, tanggal, mulai, selesai, kapasitas_min=0, gedung=""):
@@ -347,19 +463,25 @@ class BookingService:
                                        status__in=StatusBooking.menempati_slot() + [StatusBooking.ANTRE])
                 .select_related("user", "mata_kuliah").order_by("jam_mulai"))
 
-    @staticmethod
-    def jadwal_mingguan(user, senin):
+    @classmethod
+    def jadwal_mingguan(cls, user, senin):
         """Booking yang relevan untuk 'Jadwal Saya' selama 7 hari mulai senin."""
-        minggu = (senin, senin + timedelta(days=6))
-        dasar = Booking.objects.filter(tanggal__range=minggu).exclude(
+        return cls.jadwal_rentang(user, senin, senin + timedelta(days=6))
+
+    @staticmethod
+    def jadwal_rentang(user, dari, sampai):
+        """Semua jadwal milik user (sebagai pemesan, anggota kelas, atau dosen pengampu) di rentang tanggal."""
+        dasar = Booking.objects.filter(tanggal__range=(dari, sampai)).exclude(
             status__in=[StatusBooking.DIBATALKAN, StatusBooking.DITOLAK])
         filter_ = Q(user=user)
         if user.kelas_id:
             filter_ |= Q(pemakai_tipe=PemakaiTipe.KELAS, pemakai=user.kelas.kode, jenis__in=[
                 JenisBooking.TETAP, JenisBooking.INSIDENTAL])
+            filter_ |= Q(kelas_tambahan=user.kelas)
         if user.role == "DOSEN":
             filter_ |= Q(resource__slotkonsultasi__dosen=user)
             ampu = list(user.mengampu.values_list("mata_kuliah_id", "kelas__kode"))
             for mk_id, kelas_kode in ampu:
-                filter_ |= Q(mata_kuliah_id=mk_id, pemakai=kelas_kode, jenis=JenisBooking.TETAP)
+                filter_ |= Q(mata_kuliah_id=mk_id, pemakai=kelas_kode, jenis__in=[
+                    JenisBooking.TETAP, JenisBooking.INSIDENTAL])
         return dasar.filter(filter_).select_related("resource__ruangan", "user", "mata_kuliah").distinct().order_by("tanggal", "jam_mulai")

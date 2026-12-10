@@ -202,3 +202,11 @@ def ganti_mode(request):
     messages.success(request, "Mode profesional aktif." if u.mode_profesional else "Kembali ke mode biasa.")
     nxt = request.POST.get("next", "/")
     return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else "/")
+
+
+@login_required
+def notifikasi(request):
+    """Daftar notifikasi. Membuka halaman ini = semua ditandai sudah dibaca."""
+    daftar = list(request.user.notifikasi.all()[:100])
+    request.user.notifikasi.filter(dibaca=False).update(dibaca=True)
+    return render(request, "akun/notifikasi.html", {"daftar": daftar})
