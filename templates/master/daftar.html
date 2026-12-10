@@ -1,8 +1,10 @@
 {% extends "base.html" %}{% load ui %}
 {% block judul %}{{ e.judul }}{% endblock %}
 {% block isi %}
+{% if pro %}<nav class="tab-entitas">{% for x in semua_entitas %}<a href="{% url 'master:daftar' x.slug %}" class="{% if x.slug == e.slug %}aktif{% endif %}">{{ x.judul }}</a>{% endfor %}
+  <a href="{% url 'akun:permintaan_reset' %}">Reset password</a></nav>{% endif %}
 <div class="kepala-hal">
-  <a class="tombol garis ikon-saja" href="{% url 'master:index' %}" title="Data master">{% ikon "kiri" %}</a>
+  <a class="tombol garis ikon-saja bukan-pro" href="{% url 'master:index' %}" title="Data master">{% ikon "kiri" %}</a>
   <h1>{{ e.judul }}</h1>
   <div class="aksi">
     <a class="tombol kecil" href="{% url 'master:tambah' e.slug %}">{% ikon "plus" %} Tambah</a>
@@ -34,22 +36,44 @@
   <div class="bar-massal">
     <label class="kotak-cek" style="margin:0"><input type="checkbox" id="pilih-semua"> Pilih semua</label>
     <span id="jumlah-pilih" class="redup"></span>
+    {% if pro %}
+      {% for k, l in aksi %}{% if k != "pindah_kelas" %}<button class="tombol {% if k == 'hapus' %}bahaya{% else %}garis{% endif %} kecil" name="aksi" value="{{ k }}" data-konfirmasi="Jalankan '{{ l }}' untuk baris terpilih?">{{ l }}</button>{% endif %}{% endfor %}
+      {% if kelas_pilihan %}<select name="kelas_tujuan" aria-label="Kelas tujuan" style="width:auto"><option value="">Pindah ke kelas...</option>{% for k in kelas_pilihan %}<option value="{{ k.pk }}">{{ k.nama_tampil }} ({{ k.kode }})</option>{% endfor %}</select>
+      <button class="tombol garis kecil" name="aksi" value="pindah_kelas">Pindah kelas</button>{% endif %}
+    {% else %}
     <select name="aksi" aria-label="Aksi massal">{% for k, l in aksi %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
-    {% if kelas_pilihan %}<select name="kelas_tujuan" aria-label="Kelas tujuan" data-tampil-jika="aksi=pindah_kelas"><option value="">Kelas tujuan</option>{% for k in kelas_pilihan %}<option value="{{ k.pk }}">{{ k.nama_tampil }} ({{ k.kode }})</option>{% endfor %}</select>{% endif %}
+    {% if kelas_pilihan and not pro %}<select name="kelas_tujuan" aria-label="Kelas tujuan" data-tampil-jika="aksi=pindah_kelas"><option value="">Kelas tujuan</option>{% for k in kelas_pilihan %}<option value="{{ k.pk }}">{{ k.nama_tampil }} ({{ k.kode }})</option>{% endfor %}</select>{% endif %}
     <button class="tombol kecil" type="submit">Jalankan</button>
+    {% endif %}
     <span class="redup" style="margin-left:auto">{{ total }} data</span>
   </div>
   {% if baris %}
   <div class="tabel-wadah"><table class="tabel responsif">
-    <thead><tr><th class="pilih"></th>{% for k in e.kolom %}<th>{{ k.label }}</th>{% endfor %}<th></th></tr></thead>
+    <thead><tr><th class="pilih"></th>{% if pro %}<th>ID</th>{% endif %}{% for k in e.kolom %}<th>{{ k.label }}</th>{% endfor %}<th></th></tr></thead>
     <tbody>
-    {% for b in baris %}<tr>
+    {% for b in baris %}<tr class="{% if obj_ubah and obj_ubah.pk == b.obj.pk %}terpilih{% endif %}">
       <td class="pilih"><input type="checkbox" name="id" value="{{ b.obj.pk }}" aria-label="Pilih"></td>
+      {% if pro %}<td>{{ b.obj.pk }}</td>{% endif %}
       {% for label, nilai, kecil in b.sel %}<td data-label="{{ label }}"{% if kecil %} class="kecil"{% endif %}>{{ nilai }}</td>{% endfor %}
-      <td class="aksi-baris"><a class="tombol garis kecil" href="{% url 'master:ubah' e.slug b.obj.pk %}">{% ikon "pensil" %} Ubah</a></td>
+      <td class="aksi-baris">{% if pro %}<a class="tombol garis kecil" href="?{{ query_tanpa_ubah }}&ubah={{ b.obj.pk }}">Pilih</a>{% else %}<a class="tombol garis kecil" href="{% url 'master:ubah' e.slug b.obj.pk %}">{% ikon "pensil" %} Ubah</a>{% endif %}</td>
     </tr>{% endfor %}
     </tbody></table></div>
   {% else %}<div class="kosong">Tidak ada data yang cocok.</div>{% endif %}
 </form>
 {% include "_paginasi.html" %}
+{% if pro %}
+<form method="post" action="{% if obj_ubah %}{% url 'master:ubah' e.slug obj_ubah.pk %}{% else %}{% url 'master:tambah' e.slug %}{% endif %}">{% csrf_token %}
+  <input type="hidden" name="kembali" value="{{ query_tanpa_ubah }}">
+  <fieldset class="form-pro"><legend>Form {{ e.judul }}{% if obj_ubah %} · ubah ID {{ obj_ubah.pk }}{% else %} · data baru{% endif %}</legend>
+    <div class="grid-pro">{% for f in form_pro %}{% include "_bidang.html" %}{% endfor %}</div>
+    <div class="baris-tombol">
+      {% if obj_ubah %}<button class="tombol" type="submit">Simpan Perubahan</button>{% else %}<button class="tombol" type="submit">Tambah Baru</button>{% endif %}
+      <a class="tombol garis" href="?{{ query_tanpa_ubah }}">Bersihkan Form</a>
+      <span style="margin-left:auto" class="redup">Data massal:</span>
+      <a class="tombol garis kecil" href="{% url 'master:impor' e.slug %}">Impor CSV...</a>
+      <a class="tombol garis kecil" href="{% url 'master:ekspor' e.slug %}">Ekspor CSV...</a>
+    </div>
+  </fieldset>
+</form>
+{% endif %}
 {% endblock %}

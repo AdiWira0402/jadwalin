@@ -28,6 +28,15 @@ def _kembali(request, default):
     return redirect(default)
 
 
+def _label_sesi(d):
+    a, b = d.get("sesi") or "", d.get("sesi_selesai") or ""
+    return f"{a}-{b}" if a and b and a != b else (a or b)
+
+
+def _data_sesi():
+    return {j.kode: [f"{j.jam_mulai:%H:%M}", f"{j.jam_selesai:%H:%M}"] for j in JamKuliah.objects.all()}
+
+
 # ----------------------------------------------------------------------
 # Cari ruang kosong
 # ----------------------------------------------------------------------
@@ -40,7 +49,7 @@ def cari(request):
         d = form.cleaned_data
         hasil = BookingService().ruang_kosong(d["tanggal"], d["jam_mulai"], d["jam_selesai"],
                                               d.get("kapasitas") or 0, d.get("gedung"))
-    return render(request, "booking/cari.html", {"form": form, "hasil": hasil})
+    return render(request, "booking/cari.html", {"form": form, "hasil": hasil, "sesi": _data_sesi()})
 
 
 # ----------------------------------------------------------------------
@@ -56,7 +65,7 @@ def baru(request):
             d = form.cleaned_data
             detail = DetailBooking(
                 keperluan=d["keperluan"], mata_kuliah=d.get("mata_kuliah"), pemakai_tipe=d["pemakai_tipe"],
-                pemakai=d.get("pemakai", ""), antre_jika_penuh=d.get("antre", False), sesi=d.get("sesi", ""),
+                pemakai=d.get("pemakai", ""), antre_jika_penuh=d.get("antre", False), sesi=_label_sesi(d),
                 kelas=d.get("pemakai_kelas") if d["pemakai_tipe"] == PemakaiTipe.KELAS else None,
             )
             service = BookingService()
@@ -88,8 +97,7 @@ def baru(request):
             if request.GET.get(k):
                 awal[k] = request.GET[k]
         form = BookingRuangForm(initial=awal, user=user)
-    sesi = {j.kode: [f"{j.jam_mulai:%H:%M}", f"{j.jam_selesai:%H:%M}"] for j in JamKuliah.objects.all()}
-    return render(request, "booking/form.html", {"form": form, "tawar_antre": tawar_antre, "sesi": sesi})
+    return render(request, "booking/form.html", {"form": form, "tawar_antre": tawar_antre, "sesi": _data_sesi()})
 
 
 @login_required

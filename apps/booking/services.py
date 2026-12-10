@@ -362,4 +362,4 @@ class BookingService:
             ampu = list(user.mengampu.values_list("mata_kuliah_id", "kelas__kode"))
             for mk_id, kelas_kode in ampu:
                 filter_ |= Q(mata_kuliah_id=mk_id, pemakai=kelas_kode, jenis=JenisBooking.TETAP)
-        return dasar.filter(filter_).select_related("resource", "mata_kuliah").distinct().order_by("tanggal", "jam_mulai")
+        return dasar.filter(filter_).select_related("resource__ruangan", "user", "mata_kuliah").distinct().order_by("tanggal", "jam_mulai")

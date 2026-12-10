@@ -23,6 +23,7 @@ class WajibGantiPasswordMiddleware:
     """User dengan password awal (sama dengan NIM/NIP) wajib menggantinya dulu."""
 
     BEBAS = ("akun:ganti_password_awal", "akun:logout")
+    KUNCI_LEWATI = "lewati_ganti_password"
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -30,6 +31,7 @@ class WajibGantiPasswordMiddleware:
     def __call__(self, request):
         user = request.user
         if (user.is_authenticated and user.wajib_ganti_password
+                and not request.session.get(self.KUNCI_LEWATI)
                 and not request.path.startswith(("/static/", "/api/", "/django-admin/", "/manifest", "/sw.js"))
                 and request.path not in [reverse(n) for n in self.BEBAS]):
             return redirect("akun:ganti_password_awal")

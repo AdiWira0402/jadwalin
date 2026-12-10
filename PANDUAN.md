@@ -6,6 +6,22 @@ sehingga bisa dibuka di HP, tablet, dan laptop, dan bisa di-*install* ke layar u
 
 > Versi aplikasi hanya tampil di **Profil → Tentang aplikasi**.
 
+### Yang baru di v2
+- **Login:** ikon mata untuk lihat/sembunyikan password. Link **Lupa password? Hubungi admin** membuka form permintaan reset.
+- **Permintaan reset aman:** form ini **tidak mengubah apa pun** secara otomatis. Permintaan masuk ke **Data Master → Permintaan reset**,
+  admin wajib **verifikasi identitas** (KTM/kartu pegawai, kontak resmi) dulu, baru menekan *Reset*. Password direset ke nomor induk
+  dan user wajib menggantinya lagi. Pesan sukses selalu sama (orang lain tidak bisa menebak username yang ada) dan dibatasi 3 permintaan/jam per IP.
+- **Ganti password awal bisa dilewati** (tombol *Lewati dulu, ganti nanti*); pengingat tetap muncul di Profil. Minimal password sekarang **6 karakter**.
+- **Jadwal Ruang → Dashboard**, teks dipadatkan; petunjuk "ketuk area putih" pindah ke bawah tanggal. Di bawah kalender ada **tabel detail ruangan** seperti v4.
+- **Tombol ◀ ▶** untuk maju/mundur tanggal di Dashboard, Cari Ruang, Booking, dan Slot Konsultasi.
+- **Pilih sesi (opsional)** di Cari Ruang dan form Booking: pilih *Sesi mulai* dan *Sesi selesai*, jam terisi otomatis.
+- **Form booking** lebih rapi: judul bagian dihapus, pilihan *Dipakai oleh* dan *Pengulangan* tidak berdesakan lagi.
+- **Profil** punya tombol **Keluar**. Tab "Pengajuan korti" diganti **Pengajuan booking**.
+- **Jadwal Saya** punya tabel detail di bawah kalender yang bisa **diurutkan** (waktu, ruangan, jenis, status).
+- **Admin: mode biasa dan mode profesional.** Mode profesional (Profil → Mode tampilan, atau tombol di header) meniru
+  tampilan desktop v4: tab menu di atas, tab entitas di Kelola Data, tabel ber-ID, dan form tambah/ubah langsung di bawah tabel
+  (Tambah Baru, Simpan Perubahan, Bersihkan Form, Impor, Ekspor). Cocok untuk mengelola data di laptop.
+
 **Daftar isi**
 1. Gambaran singkat
 2. Kenapa Django + PWA
@@ -143,14 +159,14 @@ saat login pertama (kecuali dibuat dengan `--demo`).
 
 | Menu | Admin | Dosen | Korti | Mahasiswa | Organisasi |
 |---|:-:|:-:|:-:|:-:|:-:|
-| **Jadwal Ruang**: kalender ruangan × jam per hari, hari otomatis dari tanggal, filter gedung, ketuk area kosong untuk booking | ✔ | ✔ | ✔ | lihat | ✔ |
+| **Dashboard** (dulu Jadwal Ruang): kalender ruangan × jam per hari, hari otomatis dari tanggal, filter gedung, ketuk area kosong untuk booking | ✔ | ✔ | ✔ | lihat | ✔ |
 | **Cari Ruang**: tanggal + hari, jam, kapasitas, gedung | ✔ | ✔ | ✔ | | ✔ |
 | **Booking** sekali (insidental), MK opsional, "Dipakai oleh" (kelas/organisasi/umum), antre kalau penuh | ✔ | ✔ | ✔ | | ✔ |
 | **Booking** berulang tiap minggu (N minggu / ikuti semester) | langsung aktif | langsung aktif | perlu persetujuan | | |
 | **Jadwal Saya**: kalender 1 minggu hari × jam, minggu lalu/depan | | kelas + MK + ruangan | MK + ruangan | MK + ruangan | booking-nya |
 | **Konsultasi**: ambil slot dosen, kode akses untuk kelas lain, antre | | | ✔ | ✔ | |
 | **Slot Konsultasi**: buka slot, lihat peserta & urutan antre, batalkan peserta | | ✔ | | | |
-| **Jadwal Tetap**: filter jurusan/prodi/angkatan/kelas/hari/gedung/ruangan/dosen/status/semester, tab Pengajuan korti (setujui/tolak), impor/ekspor `jadwal.csv` | ✔ | | | | |
+| **Jadwal Tetap**: filter jurusan/prodi/angkatan/kelas/hari/gedung/ruangan/dosen/status/semester, tab Pengajuan booking (setujui/tolak), impor/ekspor `jadwal.csv` | ✔ | | | | |
 | **Data Master**: 11 jenis data, cari + filter, tambah/ubah/hapus, aksi massal, impor/ekspor CSV, log aktivitas | ✔ | | | | |
 | **Riwayat**: periode (akan datang, minggu ini, bulan ini, 30 hari, rentang tanggal, semua), status, jenis, ruangan | semua booking | milik sendiri | milik sendiri | ringkas | milik sendiri |
 | **Profil**: kartu identitas, MK terkait, ganti password (dibuka dengan tombol), tentang aplikasi | ✔ | ✔ | ✔ | ✔ | ✔ |
@@ -269,8 +285,9 @@ dengan peran yang sama. Bedanya: DAO + SQL manual diganti ORM Django, dan GUI Sw
 ## 11. Keamanan (standar industri)
 
 Mengacu ke OWASP Top 10:
-- **Password** di-hash dengan **Argon2** (rekomendasi OWASP). Minimal 8 karakter, tidak boleh terlalu umum/angka saja.
-- **Password awal** (nomor induk) **wajib diganti** saat login pertama.
+- **Password** di-hash dengan **Argon2** (rekomendasi OWASP). Minimal 6 karakter.
+- **Password awal** (nomor induk) diminta diganti saat login pertama (boleh dilewati, pengingat tetap tampil).
+- **Lupa password:** lewat permintaan ke admin; tidak ada reset otomatis, admin verifikasi identitas dulu. Dibatasi 3 permintaan/jam per IP.
 - **Brute force:** login dikunci 15 menit setelah 5× salah untuk username + IP yang sama (django-axes).
 - **Hak akses dicek di server** untuk setiap halaman dan aksi, bukan hanya menyembunyikan menu.
 - **CSRF, XSS, SQL injection:** proteksi bawaan Django (token CSRF, auto-escape template, ORM dengan parameter).
@@ -302,10 +319,10 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-26 tes otomatis di `apps/booking/tests.py`: polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+31 tes otomatis di `apps/booking/tests.py`: polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
-header keamanan, form web, dan API. Semua lulus di SQLite dan MySQL/MariaDB.
+header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin). Semua lulus di SQLite dan MySQL/MariaDB.
 
 ## 14. Online-kan (deploy)
 

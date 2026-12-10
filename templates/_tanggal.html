@@ -1,0 +1,10 @@
+{% load ui %}{# Isian tanggal + tombol mundur/maju 1 hari + hari otomatis. Variabel: f #}
+<div class="bidang"><label for="{{ f.id_for_label }}">{{ f.label }}</label>
+  <div class="tgl-geser">
+    <button type="button" class="tombol garis" data-geser="-1" data-target="{{ f.id_for_label }}" title="Hari sebelumnya">{% ikon "kiri" %}</button>
+    {{ f }}
+    <button type="button" class="tombol garis" data-geser="1" data-target="{{ f.id_for_label }}" title="Hari berikutnya">{% ikon "kanan" %}</button>
+    <span class="hari-kotak" id="{{ f.id_for_label }}-hari">-</span>
+  </div>
+  {% for e in f.errors %}<div class="galat">{{ e }}</div>{% endfor %}
+</div>

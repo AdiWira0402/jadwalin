@@ -6,9 +6,7 @@
   <summary class="tombol">{% ikon "plus" %} Buka slot baru</summary>
   <form method="post" style="margin-top:1rem">{% csrf_token %}
     {% include "_galat_form.html" %}
-    <div class="bidang"><label for="id_tanggal">Tanggal</label>
-      <div class="tanggal-hari">{{ form.tanggal }}<span class="hari-kotak" id="id_tanggal-hari">-</span></div>
-      {% for e in form.tanggal.errors %}<div class="galat">{{ e }}</div>{% endfor %}</div>
+    {% with f=form.tanggal %}{% include "_tanggal.html" %}{% endwith %}
     <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
     {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
     <div class="baris-2">{% with f=form.kuota %}{% include "_bidang.html" %}{% endwith %}{% with f=form.lokasi %}{% include "_bidang.html" %}{% endwith %}</div>

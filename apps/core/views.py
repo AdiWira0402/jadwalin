@@ -11,7 +11,7 @@ from apps.booking.models import Ruangan
 from apps.booking.services import BookingService
 
 from . import waktu
-from .kalender import GridRuangan
+from .kalender import PILIHAN_URUT, GridRuangan, urutkan_detail
 
 
 @login_required
@@ -27,12 +27,22 @@ def beranda(request):
     if gedung:
         ruangan = ruangan.filter(gedung=gedung)
     ruangan = list(ruangan)
-    booking = BookingService.booking_harian(tanggal, [r.pk for r in ruangan])
+    booking = list(BookingService.booking_harian(tanggal, [r.pk for r in ruangan]).select_related("resource__ruangan"))
     grid = GridRuangan(tanggal, ruangan, booking, request.user.boleh_booking_ruangan())
+    detail, urut = urutkan_detail(booking, request.GET.get("urut"))
+    pengingat = {}
+    if request.user.adalah_admin():
+        from apps.akun.models import PermintaanReset
+        from apps.booking.models import JadwalTetap, StatusBooking
+
+        pengingat = {"reset": PermintaanReset.objects.filter(status="BARU").count(),
+                     "pengajuan": JadwalTetap.objects.filter(status=StatusBooking.MENUNGGU).count()}
     return render(request, "core/beranda.html", {
         "tanggal": tanggal, "hari": waktu.hari_dari(tanggal), "tanggal_panjang": waktu.tanggal_panjang(tanggal),
         "kemarin": tanggal - timedelta(days=1), "besok": tanggal + timedelta(days=1),
         "hari_ini": waktu.hari_ini(), "gedung": gedung, "gedung_semua": gedung_semua,
+        "detail": detail, "urut": urut, "pilihan_urut": PILIHAN_URUT, "judul_detail": "Detail jadwal hari ini",
+        "pengingat": pengingat,
         **grid.konteks(),
     })
 

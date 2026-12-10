@@ -56,6 +56,8 @@ class User(AbstractUser):
     penanggung_jawab = models.CharField(max_length=100, blank=True)
     no_hp = models.CharField("No. HP", max_length=20, blank=True)
     wajib_ganti_password = models.BooleanField(default=False)
+    mode_profesional = models.BooleanField("Mode profesional (admin)", default=False,
+                                           help_text="Tampilan padat mirip aplikasi desktop v4, untuk admin di laptop.")
 
     REQUIRED_FIELDS = ["email"]
     objects = PenggunaManager()
@@ -314,3 +316,35 @@ class LogAktivitas(models.Model):
 
         logging.getLogger("jadwalin.audit").info("%s %s %s", getattr(user, "username", "-"), aksi, detail)
         return cls.objects.create(user=user if getattr(user, "pk", None) else None, aksi=aksi, detail=detail[:500])
+
+
+class PermintaanReset(models.Model):
+    """Permintaan reset password dari halaman login.
+
+    Demi keamanan, permintaan ini TIDAK mengubah apa pun secara otomatis.
+    Admin wajib memastikan dulu bahwa yang meminta benar pemilik akun
+    (misalnya lewat WhatsApp resmi prodi atau bertemu langsung), baru menekan Reset.
+    """
+
+    class Status(models.TextChoices):
+        BARU = "BARU", "Baru"
+        SELESAI = "SELESAI", "Sudah direset"
+        DITOLAK = "DITOLAK", "Ditolak"
+
+    username = models.CharField("Username / NIM / NIP", max_length=150)
+    nama = models.CharField(max_length=100)
+    kontak = models.CharField("No. HP / email yang bisa dihubungi", max_length=100)
+    pesan = models.CharField(max_length=300, blank=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name="permintaan_reset")
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.BARU, db_index=True)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+    diproses_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    diproses_pada = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-dibuat_pada"]
+        verbose_name_plural = "permintaan reset password"
+
+    def __str__(self):
+        return f"{self.username} ({self.get_status_display()})"

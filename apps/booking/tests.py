@@ -267,3 +267,53 @@ class ApiTes(DasarTes):
         self.assertEqual(r.status_code, 201, r.content)
         r = self.client.get("/api/v1/booking/", **h)
         self.assertEqual(len(r.json()), 1)
+
+
+class FiturV2Tes(DasarTes):
+    def test_lupa_password_tidak_mengubah_apa_pun_dan_dibatasi(self):
+        hash_lama = User.objects.get(username="mhs").password
+        for _ in range(3):
+            r = self.client.post("/akun/lupa-password/", {"username": "mhs", "nama": "Mhs", "kontak": "0812"})
+            self.assertContains(r, "Permintaan terkirim")
+        r = self.client.post("/akun/lupa-password/", {"username": "mhs", "nama": "Mhs", "kontak": "0812"})
+        self.assertContains(r, "Terlalu banyak permintaan")
+        self.assertEqual(User.objects.get(username="mhs").password, hash_lama)
+        r = self.client.post("/akun/lupa-password/", {"username": "tidak-ada", "nama": "X", "kontak": "1"},
+                             REMOTE_ADDR="10.0.0.9")
+        self.assertContains(r, "Permintaan terkirim")  # pesan sama, username tidak bisa ditebak
+
+    def test_admin_memproses_reset(self):
+        from apps.akun.models import PermintaanReset
+
+        p = PermintaanReset.objects.create(username="mhs", nama="Mhs", kontak="0812", user=self.mhs)
+        self.client.force_login(self.mhs)
+        self.assertEqual(self.client.post(f"/akun/permintaan-reset/{p.pk}/", {"aksi": "reset"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.client.post(f"/akun/permintaan-reset/{p.pk}/", {"aksi": "reset"})
+        u = User.objects.get(username="mhs")
+        self.assertTrue(u.check_password("mhs") and u.wajib_ganti_password)
+
+    def test_lewati_ganti_password(self):
+        self.mhs.wajib_ganti_password = True
+        self.mhs.save()
+        self.client.force_login(self.mhs)
+        self.client.post("/akun/password-awal/", {"lewati": "1"})
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_password_minimal_6(self):
+        self.client.force_login(self.mhs)
+        self.client.post("/akun/profil/", {"old_password": "rahasia-123", "new_password1": "abc12",
+                                          "new_password2": "abc12"})
+        self.assertTrue(User.objects.get(username="mhs").check_password("rahasia-123"))
+        self.client.post("/akun/profil/", {"old_password": "rahasia-123", "new_password1": "123456",
+                                          "new_password2": "123456"})
+        self.assertTrue(User.objects.get(username="mhs").check_password("123456"))
+
+    def test_mode_profesional_hanya_admin(self):
+        self.client.force_login(self.dosen)
+        self.assertEqual(self.client.post("/akun/mode/").status_code, 403)
+        self.client.force_login(self.admin)
+        self.client.post("/akun/mode/")
+        r = self.client.get("/master/users/?ubah=%d" % self.mhs.pk)
+        self.assertContains(r, 'class="pro"')
+        self.assertContains(r, "Simpan Perubahan")

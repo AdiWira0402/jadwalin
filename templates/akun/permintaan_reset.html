@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Permintaan reset password{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><h1>Permintaan Reset Password</h1></div>
+<div class="pesan"><li class="warning">Sebelum menekan Reset, pastikan pemohon benar pemilik akun (hubungi kontaknya, minta foto KTM/KTP, atau bertemu langsung). Orang lain bisa saja mengisi form ini atas nama orang lain.</li></div>
+<nav class="tab">
+  {% for k, l in status_pilihan %}<a href="?status={{ k }}" class="{% if tampil == k %}aktif{% endif %}">{{ l }}</a>{% endfor %}
+  <a href="?status=" class="{% if not tampil %}aktif{% endif %}">Semua</a>
+</nav>
+{% if daftar %}
+<div class="daftar dua">
+{% for p in daftar %}
+  <div class="item {% if p.status == 'BARU' %}menunggu{% else %}mati{% endif %}">
+    <div class="atas-item"><span class="judul-item">{{ p.nama }}</span><span class="lencana {% if p.status == 'BARU' %}menunggu{% else %}mati{% endif %}">{{ p.get_status_display }}</span></div>
+    <div class="meta">
+      <span>{% ikon "user" %}{{ p.username }}</span><span>{% ikon "chat" %}{{ p.kontak }}</span><span>{% ikon "clock" %}{{ p.dibuat_pada|date:"d-m-Y H.i" }}</span>
+    </div>
+    {% if p.user %}<small>Akun cocok: <b>{{ p.user.nama }}</b> · {{ p.user.get_role_display }}{% if p.user.kelas %} · {{ p.user.kelas.nama_tampil }}{% endif %} · {{ p.user.nomor_induk }}</small>
+    {% else %}<small class="redup">Tidak ada akun dengan username ini.</small>{% endif %}
+    {% if p.pesan %}<small>"{{ p.pesan }}"</small>{% endif %}
+    {% if p.diproses_oleh %}<small class="redup">Diproses {{ p.diproses_oleh.nama }}, {{ p.diproses_pada|date:"d-m-Y H.i" }}</small>{% endif %}
+    {% if p.status == "BARU" %}
+    <form method="post" action="{% url 'akun:proses_reset' p.pk %}" class="aksi-item">{% csrf_token %}
+      {% if p.user %}<button class="tombol kecil" name="aksi" value="reset" data-konfirmasi="Sudah memastikan identitas pemohon? Password akan direset ke nomor induk.">Reset ke nomor induk</button>{% endif %}
+      <button class="tombol bahaya kecil" name="aksi" value="tolak">Tolak</button>
+    </form>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+{% else %}<div class="kosong">Tidak ada permintaan.</div>{% endif %}
+{% endblock %}

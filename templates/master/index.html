@@ -13,6 +13,7 @@
   </div>
 </div>
 <div class="grid-kartu">
+  <a class="kartu-master" href="{% url 'akun:permintaan_reset' %}"><b>{{ jumlah_reset }}</b>Permintaan reset password</a>
   {% for k in kartu %}<a class="kartu-master" href="{% url 'master:daftar' k.e.slug %}"><b>{{ k.jumlah }}</b>{{ k.e.judul }}</a>{% endfor %}
 </div>
 <section class="kartu" style="margin-top:1rem">

@@ -10,4 +10,8 @@ urlpatterns = [
     path("profil/", views.profil, name="profil"),
     path("password-awal/", views.ganti_password_awal, name="ganti_password_awal"),
     path("jadwal-saya/", views.jadwal_saya, name="jadwal_saya"),
+    path("lupa-password/", views.lupa_password, name="lupa_password"),
+    path("permintaan-reset/", views.permintaan_reset, name="permintaan_reset"),
+    path("permintaan-reset/<int:pk>/", views.proses_reset, name="proses_reset"),
+    path("mode/", views.ganti_mode, name="ganti_mode"),
 ]

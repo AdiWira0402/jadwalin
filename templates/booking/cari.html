@@ -2,12 +2,12 @@
 {% block judul %}Cari Ruang Kosong{% endblock %}
 {% block isi %}
 <div class="kepala-hal"><h1>Cari Ruang Kosong</h1></div>
+{{ sesi|json_script:"data-sesi" }}
 <form method="get" class="kartu">
-  <div class="bidang"><label for="id_tanggal">Tanggal</label>
-    <div class="tanggal-hari">{{ form.tanggal }}<span class="hari-kotak" id="id_tanggal-hari">-</span></div>
-    {% for e in form.tanggal.errors %}<div class="galat">{{ e }}</div>{% endfor %}</div>
+  {% with f=form.tanggal %}{% include "_tanggal.html" %}{% endwith %}
   <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
-  <div class="baris-2">{% with f=form.kapasitas %}{% include "_bidang.html" %}{% endwith %}{% with f=form.gedung %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-2">{% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}{% with f=form.sesi_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-lebar">{% with f=form.kapasitas %}{% include "_bidang.html" %}{% endwith %}{% with f=form.gedung %}{% include "_bidang.html" %}{% endwith %}</div>
   <button class="tombol penuh" type="submit">{% ikon "search" %} Cari</button>
 </form>
 {% if hasil is not None %}

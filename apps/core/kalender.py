@@ -186,3 +186,24 @@ class GridMingguan(GridKalender):
             hasil.append(Kolom(judul=waktu.NAMA_HARI[i], sub=f"{tgl.day} {waktu.NAMA_BULAN[tgl.month][:3]}",
                                blok=self.susun_berdampingan(blok), tanda=tgl == waktu.hari_ini()))
         return hasil
+
+
+PILIHAN_URUT = [("jam", "Jam"), ("ruangan", "Ruangan"), ("gedung", "Gedung"), ("jenis", "Jenis"),
+                ("status", "Status"), ("pemakai", "Dipakai oleh")]
+
+
+def urutkan_detail(booking, urut):
+    """Urutkan daftar booking untuk tabel detail di bawah kalender."""
+    for b in booking:
+        b.jenis_blok = jenis_blok(b)
+    kunci = {
+        "jam": lambda b: (b.tanggal, b.jam_mulai, b.resource.nama),
+        "ruangan": lambda b: (b.resource.nama, b.tanggal, b.jam_mulai),
+        "gedung": lambda b: (getattr(getattr(b.resource, "ruangan", None), "gedung", ""), b.resource.nama, b.jam_mulai),
+        "jenis": lambda b: (b.jenis, b.tanggal, b.jam_mulai),
+        "status": lambda b: (b.status, b.tanggal, b.jam_mulai),
+        "pemakai": lambda b: (b.pemakai_tampil, b.tanggal, b.jam_mulai),
+    }.get(urut)
+    if kunci is None:
+        urut, kunci = "jam", lambda b: (b.tanggal, b.jam_mulai, b.resource.nama)
+    return sorted(booking, key=kunci), urut

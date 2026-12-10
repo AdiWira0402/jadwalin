@@ -35,7 +35,7 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "")
 
 # Versi aplikasi. Hanya ditampilkan di Profil > Tentang aplikasi.
 APP_NAME = "Jadwalin"
-APP_VERSION = "1.0.0"
+APP_VERSION = "2.0.0"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -119,11 +119,9 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
+# Aturan password: minimal 6 karakter (permintaan prodi supaya mudah diingat).
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 6}},
 ]
 
 AUTHENTICATION_BACKENDS = [

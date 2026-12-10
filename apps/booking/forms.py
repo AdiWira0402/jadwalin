@@ -21,8 +21,8 @@ class JamInput(forms.TimeInput):
         super().__init__(format="%H:%M", attrs={"step": 300, **kw.get("attrs", {})})
 
 
-def pilihan_sesi():
-    return [("", "Pilih sesi (opsional)")] + [
+def pilihan_sesi(kosong="Pilih sesi (opsional)"):
+    return [("", kosong)] + [
         (j.kode, f"{j.kode}  {j.jam_mulai:%H.%M}-{j.jam_selesai:%H.%M}") for j in JamKuliah.objects.all()
     ]
 
@@ -40,6 +40,8 @@ class RentangWaktuMixin:
 
 class CariRuangForm(RentangWaktuMixin, forms.Form):
     tanggal = forms.DateField(widget=TanggalInput())
+    sesi = forms.ChoiceField(required=False, label="Sesi mulai")
+    sesi_selesai = forms.ChoiceField(required=False, label="Sesi selesai")
     jam_mulai = forms.TimeField(widget=JamInput())
     jam_selesai = forms.TimeField(widget=JamInput())
     kapasitas = forms.IntegerField(min_value=0, required=False, label="Kapasitas minimal")
@@ -49,6 +51,8 @@ class CariRuangForm(RentangWaktuMixin, forms.Form):
         super().__init__(*args, **kwargs)
         gedung = Ruangan.objects.filter(aktif=True).values_list("gedung", flat=True).distinct().order_by("gedung")
         self.fields["gedung"].choices = [("", "Semua gedung")] + [(g, g) for g in gedung]
+        self.fields["sesi"].choices = pilihan_sesi("Opsional")
+        self.fields["sesi_selesai"].choices = pilihan_sesi("Opsional")
 
 
 class BookingRuangForm(RentangWaktuMixin, forms.Form):
@@ -58,7 +62,8 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
     tanggal = forms.DateField(widget=TanggalInput())
     jam_mulai = forms.TimeField(label="Mulai", widget=JamInput())
     jam_selesai = forms.TimeField(label="Selesai", widget=JamInput())
-    sesi = forms.ChoiceField(required=False, label="Atau pilih sesi kuliah")
+    sesi = forms.ChoiceField(required=False, label="Sesi mulai")
+    sesi_selesai = forms.ChoiceField(required=False, label="Sesi selesai")
     keperluan = forms.CharField(max_length=200, widget=forms.TextInput(
         attrs={"placeholder": "Contoh: Kuliah pengganti, rapat himpunan"}))
     mata_kuliah = forms.ModelChoiceField(queryset=MataKuliah.objects.all(), required=False,
@@ -80,7 +85,8 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
         self.user = user
         self.fields["ruangan"].queryset = Ruangan.objects.filter(aktif=True).order_by("gedung", "nama")
         self.fields["ruangan"].label_from_instance = lambda r: f"{r.nama} · {r.gedung} · {r.kapasitas} org"
-        self.fields["sesi"].choices = pilihan_sesi()
+        self.fields["sesi"].choices = pilihan_sesi("Opsional")
+        self.fields["sesi_selesai"].choices = pilihan_sesi("Opsional")
         self.fields["pemakai_kelas"].label_from_instance = lambda k: f"{k.nama_tampil} ({k.kode})"
         tipe, nama = user.pemakai_default()
         self.fields["pemakai_tipe"].initial = tipe

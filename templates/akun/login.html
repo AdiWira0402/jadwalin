@@ -13,7 +13,7 @@
       {% for f in form %}{% include "_bidang.html" %}{% endfor %}
       <input type="hidden" name="next" value="{{ next }}">
       <button class="tombol penuh" type="submit">Masuk</button>
-      <p class="redup" style="margin:.75rem 0 0;font-size:.85rem;text-align:center">Lupa password? Hubungi admin prodi untuk reset.</p>
+      <p class="redup" style="margin:.75rem 0 0;font-size:.85rem;text-align:center">Lupa password? <a href="{% url 'akun:lupa_password' %}">Hubungi admin untuk reset</a></p>
     </form>
   </div>
 </div>

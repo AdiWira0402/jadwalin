@@ -1,8 +1,14 @@
 {% extends "base.html" %}{% load ui %}
-{% block judul %}Jadwal Ruang{% endblock %}
+{% block judul %}Dashboard{% endblock %}
 {% block isi %}
+{% if pengingat.reset or pengingat.pengajuan %}
+<div class="banner">{% ikon "info" %}
+  {% if pengingat.pengajuan %}<span>{{ pengingat.pengajuan }} pengajuan booking menunggu persetujuan.</span><a class="tombol kecil garis" href="{% url 'booking:jadwal_tetap' %}?tab=pengajuan">Lihat</a>{% endif %}
+  {% if pengingat.reset %}<span>{{ pengingat.reset }} permintaan reset password.</span><a class="tombol kecil garis" href="{% url 'akun:permintaan_reset' %}">Lihat</a>{% endif %}
+</div>
+{% endif %}
 <div class="kepala-hal">
-  <h1>Jadwal Ruang</h1>
+  <h1>Dashboard</h1>
   {% if user.boleh_booking_ruangan %}<div class="aksi"><a class="tombol" href="{% url 'booking:baru' %}?tanggal={{ tanggal|date:'Y-m-d' }}">{% ikon "plus" %} Booking</a></div>{% endif %}
 </div>
 <form method="get" class="nav-dashboard" data-otomatis>
@@ -20,9 +26,10 @@
     {% if tanggal != hari_ini %}<a class="tombol garis" href="?gedung={{ gedung|urlencode }}">Hari ini</a>{% endif %}
   </div>
 </form>
-<p class="redup" style="margin:0">{{ tanggal_panjang }}{% if user.boleh_booking_ruangan %} · area putih = kosong, ketuk untuk booking{% endif %}</p>
+{% if user.boleh_booking_ruangan %}<p class="petunjuk">{% ikon "info" %} Area putih = kosong. Ketuk untuk booking.</p>{% endif %}
 {% if kolom %}
   {% include "_grid.html" %}
+  {% include "_detail_booking.html" %}
 {% else %}
   <div class="kosong">Belum ada ruangan. {% if user.adalah_admin %}<a href="{% url 'master:daftar' 'ruangan' %}">Tambah ruangan</a>{% endif %}</div>
 {% endif %}

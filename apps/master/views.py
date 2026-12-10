@@ -27,7 +27,10 @@ def _entitas(slug):
 @hanya_admin
 def index(request):
     kartu = [{"e": e, "jumlah": e.model.objects.count()} for e in SEMUA_ENTITAS]
+    from apps.akun.models import PermintaanReset
+
     return render(request, "master/index.html", {"kartu": kartu, "semua_format": SEMUA_FORMAT,
+                                                 "jumlah_reset": PermintaanReset.objects.filter(status="BARU").count(),
                                                  "log": LogAktivitas.objects.select_related("user")[:15]})
 
 
@@ -37,7 +40,18 @@ def daftar(request, slug):
     qs = e.saring(e.queryset(), request.GET)
     page = halaman(request, qs, 50)
     baris = [{"obj": o, "sel": [(k.label, k.ambil(o), k.kecil) for k in e.kolom]} for o in page]
+    pro = request.user.mode_profesional
+    obj_ubah = form_pro = None
+    if pro:
+        # Mode profesional: form tambah/ubah langsung di bawah tabel, seperti Jadwalin v4.
+        if request.GET.get("ubah", "").isdigit():
+            obj_ubah = e.model.objects.filter(pk=request.GET["ubah"]).first()
+        form_pro = e.form_class(obj_ubah)(instance=obj_ubah)
+    params = request.GET.copy()
+    params.pop("ubah", None)
     return render(request, "master/daftar.html", {
+        "pro": pro, "obj_ubah": obj_ubah, "form_pro": form_pro, "semua_entitas": SEMUA_ENTITAS,
+        "query_tanpa_ubah": params.urlencode(),
         "e": e, "page": page, "baris": baris, "filter": e.filter_aktif(request.GET), "q": request.GET.get("q", ""),
         "aksi": e.aksi_massal(), "fmt": e.format_csv, "total": qs.count(),
         "kelas_pilihan": Kelas.objects.select_related("prodi") if slug == "users" else [],
@@ -55,7 +69,9 @@ def ubah(request, slug, pk=None):
         disimpan = form.save()
         LogAktivitas.catat(request.user, f"{'ubah' if pk else 'tambah'}_{slug}", str(disimpan))
         messages.success(request, f"{e.judul} '{disimpan}' tersimpan.")
-        return redirect("master:daftar", slug=slug)
+        kembali = request.POST.get("kembali", "")
+        url = redirect("master:daftar", slug=slug).url
+        return redirect(f"{url}?{kembali}" if kembali else url)
     return render(request, "master/form.html", {"e": e, "form": form, "obj": obj})
 
 

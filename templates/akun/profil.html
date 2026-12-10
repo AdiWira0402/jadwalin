@@ -27,7 +27,8 @@
 
   <section class="kartu">
     <h3>{% ikon "kunci" %} Keamanan</h3>
-    <p class="redup">Gunakan password minimal 8 karakter yang tidak mudah ditebak.</p>
+    {% if user.wajib_ganti_password %}<div class="banner">{% ikon "info" %} Kamu masih memakai password awal. Segera ganti supaya akunmu aman.</div>{% endif %}
+    <p class="redup">Password minimal 6 karakter.</p>
     <details {% if buka_password %}open{% endif %}>
       <summary class="tombol garis">Ganti password</summary>
       <form method="post" style="margin-top:1rem">{% csrf_token %}
@@ -42,6 +43,21 @@
     <h3>{% ikon "info" %} Tentang aplikasi</h3>
     <dl class="info"><dt>Aplikasi</dt><dd>{{ APP_NAME }}</dd><dt>Versi</dt><dd>{{ APP_VERSION }}</dd>
       <dt>Pasang di HP</dt><dd>Buka menu browser, pilih "Tambahkan ke layar utama" / "Install app".</dd></dl>
+  </section>
+
+  {% if user.adalah_admin %}
+  <section class="kartu">
+    <h3>{% ikon "monitor" %} Mode tampilan</h3>
+    <p class="redup">Mode profesional: tampilan padat mirip Jadwalin v4 (desktop), cocok untuk mengelola data di laptop.</p>
+    <form method="post" action="{% url 'akun:ganti_mode' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+      <button class="tombol garis" type="submit">{% if user.mode_profesional %}Kembali ke mode biasa{% else %}Aktifkan mode profesional{% endif %}</button></form>
+  </section>
+  {% endif %}
+
+  <section class="kartu">
+    <h3>{% ikon "keluar" %} Keluar</h3>
+    <p class="redup">Keluar dari akun ini di perangkat ini.</p>
+    <form method="post" action="{% url 'akun:logout' %}">{% csrf_token %}<button class="tombol bahaya" type="submit">{% ikon "keluar" %} Keluar</button></form>
   </section>
 </div>
 {% endblock %}

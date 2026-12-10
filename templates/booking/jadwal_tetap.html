@@ -7,13 +7,13 @@
     <a class="tombol garis kecil" href="{% url 'master:ekspor' 'jadwal' %}">{% ikon "unduh" %} Ekspor</a>
     <details class="bantuan"><summary title="Bantuan">?</summary><div class="isi-bantuan">
       1 baris = 1 jadwal mingguan. Impor/ekspor memakai <code>jadwal.csv</code> untuk semester aktif:
-      <code>kode_mk,kelas,hari,sesi,ruangan,keterangan</code>. Pengajuan korti perlu disetujui; yang tidak diproses sampai H-1 otomatis ditolak.
+      <code>kode_mk,kelas,hari,sesi,ruangan,keterangan</code>. Pengajuan booking (saat ini dari korti) perlu disetujui; yang tidak diproses sampai H-1 otomatis ditolak.
     </div></details>
   </div>
 </div>
 <nav class="tab">
   <a href="?tab=semua" class="{% if tab != 'pengajuan' %}aktif{% endif %}">Semua jadwal</a>
-  <a href="?tab=pengajuan" class="{% if tab == 'pengajuan' %}aktif{% endif %}">Pengajuan korti{% if jumlah_pengajuan %} <span class="lencana menunggu">{{ jumlah_pengajuan }}</span>{% endif %}</a>
+  <a href="?tab=pengajuan" class="{% if tab == 'pengajuan' %}aktif{% endif %}">Pengajuan booking{% if jumlah_pengajuan %} <span class="lencana menunggu">{{ jumlah_pengajuan }}</span>{% endif %}</a>
 </nav>
 <details class="saringan-lipat" data-buka-desktop {% if request.GET.q or request.GET.prodi or request.GET.hari or request.GET.jurusan or request.GET.angkatan %}open{% endif %}>
   <summary>{% ikon "filter" %} Cari &amp; filter</summary>

@@ -12,7 +12,7 @@ class ItemMenu:
 
 
 class Menu(Enum):
-    DASHBOARD = ItemMenu("dashboard", "Jadwal Ruang", "core:beranda", "grid")
+    DASHBOARD = ItemMenu("dashboard", "Dashboard", "core:beranda", "grid")
     CARI = ItemMenu("cari", "Cari Ruang", "booking:cari", "search")
     BOOKING = ItemMenu("booking", "Booking", "booking:baru", "plus")
     JADWAL_SAYA = ItemMenu("jadwal_saya", "Jadwal Saya", "akun:jadwal_saya", "calendar")

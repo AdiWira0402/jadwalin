@@ -1,0 +1,27 @@
+{% load ui %}{# Tabel detail di bawah kalender. Variabel: detail, urut, pilihan_urut, judul_detail, tampil_tanggal #}
+<section class="detail-hari">
+  <div class="kepala-detail">
+    <h2>{{ judul_detail }} <span class="lencana">{{ detail|length }}</span></h2>
+    <form method="get" data-otomatis>
+      {% for k, v in request.GET.items %}{% if k != "urut" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <label for="urut" class="redup" style="margin:0;font-weight:500">Urutkan</label>
+      <select id="urut" name="urut">{% for k, l in pilihan_urut %}<option value="{{ k }}" {% if k == urut %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </form>
+  </div>
+  {% if detail %}
+  <div class="tabel-wadah"><table class="tabel responsif">
+    <thead><tr>{% if tampil_tanggal %}<th>Hari</th>{% endif %}<th>Jam</th><th>Ruangan</th><th>Keperluan</th><th>Mata kuliah</th><th>Dipakai oleh</th><th>Pemesan</th><th>Status</th></tr></thead>
+    <tbody>{% for b in detail %}
+      <tr class="{% if b.kelas_css == 'mati' %}mati{% endif %}">
+        {% if tampil_tanggal %}<td data-label="Hari">{{ b.hari }}, {{ b.tanggal|date:"d-m" }}</td>{% endif %}
+        <td data-label="Jam" class="nowrap"><span class="titik {{ b.jenis_blok }}"></span>{{ b.jam_mulai|time:"H.i" }}-{{ b.jam_selesai|time:"H.i" }}</td>
+        <td data-label="Ruangan"><b>{{ b.resource.nama }}</b>{% if b.resource.ruangan %}<br><small class="redup">{{ b.resource.ruangan.gedung }} · {{ b.resource.ruangan.kapasitas }} org</small>{% endif %}</td>
+        <td data-label="Keperluan"><a href="{% url 'booking:detail' b.pk %}">{{ b.keperluan }}</a></td>
+        <td data-label="Mata kuliah">{{ b.mata_kuliah.nama|default:"-" }}</td>
+        <td data-label="Dipakai oleh">{{ b.pemakai_tampil }}</td>
+        <td data-label="Pemesan">{{ b.user.nama }}</td>
+        <td data-label="Status"><span class="lencana {{ b.kelas_css }}">{{ b.status_tampil }}{% if b.status == "ANTRE" %} #{{ b.posisi_antrean }}{% endif %}</span></td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="kosong">Belum ada jadwal.</div>{% endif %}
+</section>

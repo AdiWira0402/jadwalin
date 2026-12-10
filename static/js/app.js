@@ -25,11 +25,20 @@
   var dataSesi = $("#data-sesi");
   if (dataSesi) {
     var sesi = JSON.parse(dataSesi.textContent);
-    var pilih = $("#id_sesi"), mulai = $("#id_jam_mulai"), selesai = $("#id_jam_selesai");
+    var pilih = $("#id_sesi"), pilihAkhir = $("#id_sesi_selesai"), mulai = $("#id_jam_mulai"), selesai = $("#id_jam_selesai");
     if (pilih && mulai && selesai) {
       pilih.addEventListener("change", function () {
         var s = sesi[pilih.value];
-        if (s) { mulai.value = s[0]; selesai.value = s[1]; }
+        if (!s) return;
+        mulai.value = s[0];
+        var akhir = pilihAkhir && sesi[pilihAkhir.value];
+        if (!akhir || akhir[1] <= s[0]) { selesai.value = s[1]; if (pilihAkhir) pilihAkhir.value = pilih.value; }
+      });
+    }
+    if (pilihAkhir && selesai) {
+      pilihAkhir.addEventListener("change", function () {
+        var s = sesi[pilihAkhir.value];
+        if (s) selesai.value = s[1];
       });
     }
   }
@@ -124,6 +133,36 @@
   if (window.matchMedia("(min-width: 900px)").matches) {
     $$("details[data-buka-desktop]").forEach(function (d) { d.open = true; });
   }
+
+  // 10. Tombol mata: tampilkan / sembunyikan password
+  $$("input[type=password]").forEach(function (inp) {
+    var wadah = document.createElement("div");
+    wadah.className = "sandi";
+    inp.parentNode.insertBefore(wadah, inp);
+    wadah.appendChild(inp);
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "mata"; b.setAttribute("aria-label", "Tampilkan password");
+    b.innerHTML = '<svg class="ikon"><use href="/static/img/ikon.svg#mata"></use></svg>';
+    b.addEventListener("click", function () {
+      var lihat = inp.type === "password";
+      inp.type = lihat ? "text" : "password";
+      b.innerHTML = '<svg class="ikon"><use href="/static/img/ikon.svg#' + (lihat ? "mata-tutup" : "mata") + '"></use></svg>';
+      b.setAttribute("aria-label", lihat ? "Sembunyikan password" : "Tampilkan password");
+    });
+    wadah.appendChild(b);
+  });
+
+  // 11. Tombol geser tanggal (sebelum / sesudah) di form
+  $$("[data-geser]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var inp = document.getElementById(b.getAttribute("data-target"));
+      if (!inp || !inp.value) return;
+      var p = inp.value.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+      d.setDate(d.getDate() + parseInt(b.getAttribute("data-geser"), 10));
+      inp.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
 
   // 9. PWA: daftarkan service worker
   if ("serviceWorker" in navigator && window.isSecureContext) {

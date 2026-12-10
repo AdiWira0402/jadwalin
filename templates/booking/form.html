@@ -13,26 +13,19 @@
         <a class="tombol garis kecil" href="{% url 'booking:cari' %}">Cari ruang lain</a></div></div></li></div>
   {% endif %}
 
-  <h3>Ruangan dan waktu</h3>
   {% with f=form.ruangan %}{% include "_bidang.html" %}{% endwith %}
-  <div class="bidang"><label for="id_tanggal">Tanggal</label>
-    <div class="tanggal-hari">{{ form.tanggal }}<span class="hari-kotak" id="id_tanggal-hari">{{ form.hari|default:"-" }}</span></div>
-    {% for e in form.tanggal.errors %}<div class="galat">{{ e }}</div>{% endfor %}</div>
+  {% with f=form.tanggal %}{% include "_tanggal.html" %}{% endwith %}
   <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
-  {% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}
+  <div class="baris-2">{% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}{% with f=form.sesi_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
 
-  <h3>Keperluan</h3>
   {% with f=form.keperluan %}{% include "_bidang.html" %}{% endwith %}
   {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
 
-  <h3>Dipakai oleh</h3>
-  <p class="redup" style="font-size:.85rem">Supaya orang lain tahu siapa yang memakai ruangan, walau tidak kenal pemesannya.</p>
   {% with f=form.pemakai_tipe %}{% include "_bidang.html" %}{% endwith %}
   <div data-tampil-jika="pemakai_tipe=KELAS">{% with f=form.pemakai_kelas %}{% include "_bidang.html" %}{% endwith %}</div>
   <div data-tampil-jika="pemakai_tipe=ORGANISASI|UMUM">{% with f=form.pemakai_nama %}{% include "_bidang.html" %}{% endwith %}</div>
 
   {% if form.bisa_berulang %}
-    <h3>Pengulangan</h3>
     {% with f=form.pengulangan %}{% include "_bidang.html" %}{% endwith %}
     <div class="panel-lipat" data-tampil-jika="pengulangan=BERULANG">
       <div class="baris-2">{% with f=form.jumlah_minggu %}{% include "_bidang.html" %}{% endwith %}
