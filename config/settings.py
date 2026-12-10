@@ -215,15 +215,15 @@ BATAS_JAM_INSIDENTAL = 4
 
 # ---------------------------------------------------------------------------
 # Asisten AI.
-#   Gemini (gratis, bawaan) : AI_PENYEDIA=gemini   AI_MODEL=gemini-3.5-flash   (AI_BASE_URL tidak dipakai)
+#   Gemini (gratis, bawaan) : AI_PENYEDIA=gemini   AI_MODEL=gemini-3.5-flash-lite   (AI_BASE_URL tidak dipakai)
 #   DeepSeek                : AI_PENYEDIA=openai   AI_BASE_URL=https://api.deepseek.com   AI_MODEL=deepseek-flash
 #   Qwen                    : AI_PENYEDIA=openai   AI_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1  AI_MODEL=qwen-plus
 # AI_API_KEY kosong = fitur asisten nonaktif (aplikasi lain tetap jalan).
 # ---------------------------------------------------------------------------
 AI_PENYEDIA = os.getenv("AI_PENYEDIA", "gemini").strip().lower()
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-AI_MODEL = os.getenv("AI_MODEL", "gemini-3.5-flash")
+AI_MODEL = os.getenv("AI_MODEL", "gemini-3.5-flash-lite")
 # Dipakai berurutan kalau model utama sedang sibuk (error 503 "high demand").
-AI_MODEL_CADANGAN = env_list("AI_MODEL_CADANGAN", "gemini-3.6-flash,gemini-3.5-flash-lite")
+AI_MODEL_CADANGAN = env_list("AI_MODEL_CADANGAN", "gemini-3.5-flash,gemini-3.6-flash")
 AI_API_KEY = os.getenv("AI_API_KEY", "")
 AI_KUOTA_HARIAN = int(os.getenv("AI_KUOTA_HARIAN", "30"))

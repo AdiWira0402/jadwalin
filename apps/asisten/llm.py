@@ -153,8 +153,8 @@ class KlienGemini(KlienAI):
             try:
                 data = _kirim_json(self.URL.format(model=model), badan, {"x-goog-api-key": self.api_key}, self.timeout)
             except AIError as e:
-                if "sibuk" in str(e) and i + 1 < len(self.daftar_model):
-                    continue   # coba model cadangan berikutnya
+                if ("sibuk" in str(e) or "Kuota" in str(e)) and i + 1 < len(self.daftar_model):
+                    continue   # model sibuk / kuota model ini habis: coba model cadangan berikutnya
                 raise
             # Model yang berhasil dipakai terus untuk sisa percakapan ini (data thoughtSignature terikat ke model).
             self.daftar_model = [model]
