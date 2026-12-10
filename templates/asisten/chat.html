@@ -29,7 +29,7 @@
 
   {% for p in riwayat %}
     <div class="gelembung {% if p.peran == 'user' %}saya{% else %}ai{% endif %}">
-      <div class="teks">{{ p.isi|linebreaksbr }}</div>
+      <div class="teks">{% if p.peran == "user" %}{{ p.isi|linebreaksbr }}{% else %}{{ p.isi|md_ringan }}{% endif %}</div>
       {% if p.lampiran %}<div class="lampiran">{% ikon "klip" %} {{ p.lampiran }}</div>{% endif %}
       <small class="redup">{{ p.dibuat_pada|date:"d M H.i" }}</small>
     </div>

@@ -40,3 +40,27 @@ def menu_aktif(item, request):
             "kelola_slot": "booking:slot", "konsultasi": "booking:konsultasi"}
     awalan = grup.get(item.kode)
     return bool(awalan and nama.startswith(awalan))
+
+
+@register.filter
+def md_ringan(teks):
+    """Markdown sederhana untuk jawaban AI: **tebal**, *miring*, ### judul, --- garis.
+    Teks di-escape dulu, jadi HTML dari AI tidak pernah dijalankan (aman dari XSS)."""
+    import re
+
+    from django.utils.html import escape
+    from django.utils.safestring import mark_safe
+
+    baris = []
+    for b in escape(teks or "").splitlines():
+        if b.strip() in ("---", "***"):
+            baris.append('<hr class="garis-ai">')
+            continue
+        judul = re.match(r"^\s*#{1,6}\s+(.*)$", b)
+        if judul:
+            b = f"<b>{judul.group(1)}</b>"
+        b = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", b)
+        b = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<i>\1</i>", b)
+        b = re.sub(r"^(\s*)[*-]\s+", r"\1• ", b)
+        baris.append(b)
+    return mark_safe("<br>".join(baris).replace('<br><hr class="garis-ai"><br>', '<hr class="garis-ai">'))

@@ -416,3 +416,4 @@ body.pro .lonceng { color: #fff; }
   .kotak-chat { left: var(--lebar-samping); bottom: 0; }
 }
 body.pro .kotak-chat { left: 0; bottom: 0; }
+.garis-ai { border: 0; border-top: 1px solid var(--garis); margin: .5rem 0; }

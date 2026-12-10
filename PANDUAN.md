@@ -400,7 +400,8 @@ error ditampilkan per file + nomor baris.
 2. Buka file `.env`, isi (tanpa spasi dan tanpa tanda kutip):
    ```
    AI_PENYEDIA=gemini
-   AI_MODEL=gemini-3.8-flash
+   AI_MODEL=gemini-3.5-flash
+   AI_MODEL_CADANGAN=gemini-3.6-flash,gemini-3.5-flash-lite
    AI_API_KEY=isi-key-dari-ai-studio
    AI_KUOTA_HARIAN=30
    ```
@@ -413,6 +414,10 @@ error ditampilkan per file + nomor baris.
 
 Catatan:
 - Nama model bisa berubah. Kalau muncul error model tidak ditemukan, lihat nama model Flash yang tersedia di AI Studio.
+- Model gratis kadang **"high demand"** (error 503). Aplikasi otomatis mencoba ulang 2 kali, lalu pindah ke model di
+  `AI_MODEL_CADANGAN`. Kalau semuanya sibuk, muncul pesan "Server AI sedang sibuk", tunggu sebentar lalu kirim ulang.
+  Pesan yang gagal tidak disimpan dan tidak memotong kuota.
+- Jawaban AI butuh sekitar 5–30 detik, karena AI bisa memanggil beberapa alat dulu sebelum menjawab.
 - Batas gratis Gemini dihitung **per project** dan bisa dilihat di AI Studio. Cukup untuk demo dan uji coba, belum tentu
   cukup untuk ribuan user.
 - Data yang dikirim lewat versi gratis boleh dipakai Google untuk meningkatkan produknya. Untuk data dummy, ini aman.

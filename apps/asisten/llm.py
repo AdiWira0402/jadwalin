@@ -14,6 +14,7 @@ Konsep OOP: KlienAI adalah abstract class; ketiga klien di atas adalah turunanny
 (polymorphism: AsistenService cukup memanggil klien.ngobrol(...)).
 """
 import json
+import time
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
@@ -32,34 +33,53 @@ class KlienAI(ABC):
         Kembalikan dict pesan balasan: {"content": str|None, "tool_calls": [...]}."""
 
 
+COBA_ULANG = (2, 5)   # detik tunggu sebelum mencoba lagi saat server AI sibuk (error 500/503)
+
+
 def _kirim_json(url, badan, header, timeout):
-    """POST JSON lalu kembalikan JSON balasan. Error diterjemahkan menjadi pesan yang mudah dipahami."""
+    """POST JSON lalu kembalikan JSON balasan. Kalau server AI sedang sibuk, coba lagi 2 kali."""
+    for tunggu in COBA_ULANG + (None,):
+        try:
+            return _kirim_sekali(url, badan, header, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code in (500, 502, 503, 504) and tunggu is not None:
+                time.sleep(tunggu)
+                continue
+            raise _terjemahkan(e) from e
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise AIError("Tidak bisa menghubungi penyedia AI. Cek koneksi internet laptop/server.") from e
+
+
+def _kirim_sekali(url, badan, header, timeout):
     req = urllib.request.Request(url, data=json.dumps(badan).encode(), method="POST",
                                  headers={"Content-Type": "application/json", **header})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+def _terjemahkan(e):
+    """Ubah error HTTP dari penyedia AI menjadi pesan yang mudah dipahami."""
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode())
-    except urllib.error.HTTPError as e:
-        try:
-            detail = json.loads(e.read().decode()).get("error", {}).get("message", "")
-        except Exception:  # noqa: BLE001 - isi error tidak selalu JSON
-            detail = ""
-        if e.code == 429:
-            raise AIError("Kuota AI dari penyedia sedang habis. Coba lagi beberapa saat lagi.") from e
-        if e.code in (401, 403):
-            raise AIError("API key AI ditolak. Cek AI_API_KEY di file .env. " + detail[:200]) from e
-        if e.code == 404:
-            raise AIError("Model AI tidak ditemukan. Cek AI_MODEL di file .env. " + detail[:200]) from e
-        raise AIError(f"Penyedia AI membalas error {e.code}. {detail[:300]}") from e
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise AIError("Tidak bisa menghubungi penyedia AI. Cek koneksi internet laptop/server.") from e
+        detail = json.loads(e.read().decode()).get("error", {}).get("message", "")
+    except Exception:  # noqa: BLE001 - isi error tidak selalu JSON
+        detail = ""
+    if e.code == 429:
+        return AIError("Kuota AI gratis sedang habis (batas per menit/hari dari Google). Coba lagi nanti.")
+    if e.code in (401, 403):
+        return AIError("API key AI ditolak. Cek AI_API_KEY di file .env. " + detail[:200])
+    if e.code == 404:
+        return AIError("Model AI tidak ditemukan. Cek AI_MODEL di file .env. " + detail[:200])
+    if e.code in (500, 502, 503, 504):
+        return AIError("Server AI sedang sibuk (error %s). Tunggu sebentar lalu kirim ulang pesanmu." % e.code)
+    return AIError(f"Penyedia AI membalas error {e.code}. {detail[:300]}")
 
 
 class KlienGemini(KlienAI):
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-    def __init__(self, api_key, model, timeout=60):
-        self.url = self.URL.format(model=model)
+    def __init__(self, api_key, model, timeout=90, cadangan=()):
+        # Model cadangan dipakai kalau model utama sedang "high demand" (error 503).
+        self.daftar_model = [model] + [m for m in cadangan if m and m != model]
         self.api_key = api_key
         self.timeout = timeout
 
@@ -123,13 +143,22 @@ class KlienGemini(KlienAI):
 
     def ngobrol(self, pesan, alat):
         sistem, isi = self.ke_gemini(pesan)
-        badan = {"contents": isi, "generationConfig": {"temperature": 0.2}}
+        # thinkingLevel "low": AI tidak berpikir terlalu lama, jawaban jauh lebih cepat untuk tugas seperti ini.
+        badan = {"contents": isi, "generationConfig": {"temperature": 0.2, "thinkingConfig": {"thinkingLevel": "low"}}}
         if sistem:
             badan["systemInstruction"] = {"parts": [{"text": sistem}]}
         if alat:
             badan["tools"] = self._alat(alat)
-        data = _kirim_json(self.url, badan, {"x-goog-api-key": self.api_key}, self.timeout)
-        return self.dari_gemini(data)
+        for i, model in enumerate(self.daftar_model):
+            try:
+                data = _kirim_json(self.URL.format(model=model), badan, {"x-goog-api-key": self.api_key}, self.timeout)
+            except AIError as e:
+                if "sibuk" in str(e) and i + 1 < len(self.daftar_model):
+                    continue   # coba model cadangan berikutnya
+                raise
+            # Model yang berhasil dipakai terus untuk sisa percakapan ini (data thoughtSignature terikat ke model).
+            self.daftar_model = [model]
+            return self.dari_gemini(data)
 
 
 class KlienOpenAI(KlienAI):
@@ -171,5 +200,5 @@ def klien_default():
     if not ai_aktif():
         raise AIError("Asisten AI belum diaktifkan. Admin perlu mengisi AI_API_KEY di file .env.")
     if settings.AI_PENYEDIA == "gemini":
-        return KlienGemini(settings.AI_API_KEY, settings.AI_MODEL)
+        return KlienGemini(settings.AI_API_KEY, settings.AI_MODEL, cadangan=settings.AI_MODEL_CADANGAN)
     return KlienOpenAI(settings.AI_BASE_URL, settings.AI_API_KEY, settings.AI_MODEL)

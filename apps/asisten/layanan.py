@@ -48,8 +48,9 @@ class AsistenService:
     # ------------------------------------------------------------------
     @staticmethod
     def terpakai_hari_ini(user):
-        return PesanAI.objects.filter(user=user, peran=PesanAI.Peran.USER,
-                                      dibuat_pada__date=waktu.hari_ini()).count()
+        # Pakai rentang jam (bukan __date) supaya benar juga di MySQL Laragon yang belum punya tabel zona waktu.
+        awal = waktu.sekarang().replace(hour=0, minute=0, second=0, microsecond=0)
+        return PesanAI.objects.filter(user=user, peran=PesanAI.Peran.USER, dibuat_pada__gte=awal).count()
 
     @classmethod
     def sisa_kuota(cls, user):
@@ -106,9 +107,19 @@ Aturan:
         isi_ai = teks or "Tolong proses file ini."
         if isi_file:
             isi_ai += f"\n\n[Isi file {nama_file}]\n{isi_file}"
-        PesanAI.objects.create(user=user, peran=PesanAI.Peran.USER, isi=teks or "(file)",
-                               isi_untuk_ai=isi_ai, lampiran=nama_file[:150])
+        pesan_user = PesanAI.objects.create(user=user, peran=PesanAI.Peran.USER, isi=teks or "(file)",
+                                            isi_untuk_ai=isi_ai, lampiran=nama_file[:150])
+        try:
+            return self._proses(user, klien, pesan_user)
+        except llm.AIError:
+            # AI gagal (server sibuk, key salah, ...): pesan user dihapus supaya riwayat bersih
+            # dan kuota tidak terpakai. Rencana yang sempat dibuat ikut dibatalkan.
+            RencanaAI.objects.filter(user=user, pesan__isnull=True, status=RencanaAI.Status.MENUNGGU,
+                                     dibuat_pada__gte=pesan_user.dibuat_pada).update(status=RencanaAI.Status.DIBATALKAN)
+            pesan_user.delete()
+            raise
 
+    def _proses(self, user, klien, pesan_user):
         alat = alat_untuk(user)
         skema = [a.skema() for a in alat.values()]
         pesan = [{"role": "system", "content": self.instruksi(user)}] + self._riwayat(user)

@@ -245,6 +245,7 @@ class KlienGeminiTes(DasarAI):
 
         with mock.patch.object(llm, "_kirim_json", palsu):
             p = AsistenService(llm.KlienGemini("AQ.kunci", "gemini-3.8-flash")).kirim(self.mhs, "libur?")
+            self.assertEqual(PesanAI.objects.filter(user=self.mhs).count(), 2)
         self.assertEqual(p.isi, "Tidak ada libur.")
         url, badan, header = terkirim[1]
         self.assertIn("gemini-3.8-flash:generateContent", url)
