@@ -656,35 +656,62 @@ class AmbilKonsultasi(AlatUbah):
 
 class AjukanImpor(AlatUbah):
     nama = "ajukan_impor"
-    deskripsi = ("Untuk admin: ubah data mentah (dari chat atau file) menjadi CSV sesuai format_csv, "
-                 "lalu kirim di sini. Sistem menjalankan pratinjau; kalau ada error, perbaiki CSV-nya lalu coba lagi.")
+    deskripsi = ("Untuk admin: ubah data mentah (dari chat, file, PDF, foto) menjadi CSV sesuai format_csv, lalu kirim "
+                 "di sini. Boleh BEBERAPA file sekaligus (mis. kelas.csv + users.csv); sistem otomatis memproses "
+                 "dengan urutan aman (kelas dulu baru users). Sistem menjalankan pratinjau. Kalau ada baris error, "
+                 "perbaiki CSV-nya lalu coba lagi, atau tanyakan admin apakah baris yang valid saja disimpan "
+                 "(simpan_yang_valid=true).")
     parameter = {"type": "object", "properties": {
-        "nama_file": {"type": "string", "description": "contoh: users.csv"},
-        "isi_csv": {"type": "string", "description": "baris pertama = nama kolom"}},
-        "required": ["nama_file", "isi_csv"]}
+        "file": {"type": "array", "description": "satu atau beberapa file", "items": {
+            "type": "object", "properties": {
+                "nama_file": {"type": "string", "description": "contoh: users.csv"},
+                "isi_csv": {"type": "string", "description": "baris pertama = nama kolom"}},
+            "required": ["nama_file", "isi_csv"]}},
+        "simpan_yang_valid": {"type": "boolean",
+                              "description": "true = baris error dilewati, baris valid tetap disimpan"}},
+        "required": ["file"]}
 
     def boleh(self, user):
         return user.adalah_admin()
 
     def siapkan(self, user, arg):
-        nama = str(arg.get("nama_file") or "").strip().lower()
-        if nama not in FORMAT_PER_FILE:
-            raise ValueError(f"Nama file harus salah satu dari: {', '.join(FORMAT_PER_FILE)}")
-        isi = str(arg.get("isi_csv") or "")
-        hasil = Importer(user, dry_run=True).jalankan({nama: isi})
+        daftar = arg.get("file") or []
+        if not daftar and arg.get("isi_csv"):          # bentuk lama: satu file
+            daftar = [{"nama_file": arg.get("nama_file"), "isi_csv": arg.get("isi_csv")}]
+        file_teks = {}
+        for f in daftar if isinstance(daftar, list) else []:
+            nama = str(f.get("nama_file") or "data.csv").strip().lower()
+            if not nama.endswith(".csv"):
+                nama += ".csv"
+            file_teks[nama] = str(f.get("isi_csv") or "")
+        if not file_teks:
+            raise ValueError("Isi minimal satu file CSV.")
+        sebagian = bool(arg.get("simpan_yang_valid"))
+        hasil = Importer(user, dry_run=True, sebagian=True).jalankan(file_teks)
+        if hasil.error and (not sebagian or not hasil.jumlah_valid):
+            raise ValueError(
+                f"Pratinjau: {hasil.jumlah_valid} perubahan valid, {len(hasil.error)} baris error. "
+                + " | ".join(hasil.error[:10])
+                + (" | Perbaiki CSV lalu kirim lagi, atau tanyakan admin apakah baris valid saja yang disimpan."
+                   if hasil.jumlah_valid else ""))
+        if not hasil.jumlah_valid:
+            raise ValueError("Tidak ada perubahan: semua data sudah sama dengan yang ada di sistem.")
+        rincian = [f"{f.judul}: tambah {f.ditambah}, ubah {f.diubah}, hapus {f.dihapus}, sama {f.dilewati}"
+                   for f in hasil.file] + hasil.catatan
+        peringatan = ""
         if hasil.error:
-            raise ValueError("Pratinjau gagal: " + " | ".join(hasil.error[:8]))
-        f = hasil.file[0]
-        jumlah_baris = max(0, len([b for b in isi.splitlines() if b.strip()]) - 1)
-        return {"judul": f"Impor {nama}", "peringatan": "", "rincian": [
-            f"{jumlah_baris} baris data", f"Tambah {f.ditambah}, ubah {f.diubah}, hapus {f.dihapus}, sama {f.dilewati}"],
-            "data": {"file": {nama: isi}}}
+            peringatan = (f"{len(hasil.error)} baris error akan DILEWATI: " + " | ".join(hasil.error[:5]))
+            rincian += hasil.error[:10]
+        return {"judul": f"Impor {', '.join(f.judul for f in hasil.file)}", "peringatan": peringatan,
+                "rincian": rincian, "data": {"file": file_teks, "sebagian": sebagian}}
 
     def eksekusi(self, user, data):
-        hasil = Importer(user, dry_run=False).jalankan(data["file"])
+        hasil = Importer(user, dry_run=False, sebagian=data.get("sebagian", False)).jalankan(data["file"])
         if not hasil.disimpan:
             raise BookingError("Impor gagal: " + " | ".join(hasil.error[:5]))
-        return f"Impor selesai: {hasil.total_perubahan} perubahan.", reverse("master:index")
+        lewat = f" {len(hasil.error)} baris error dilewati." if hasil.error else ""
+        return (f"Impor selesai: {hasil.total_perubahan} perubahan.{lewat} Bisa dibatalkan di Riwayat impor.",
+                reverse("master:riwayat_impor"))
 
 
 SEMUA_ALAT = [JadwalSaya(), HariLibur(), DaftarRuangan(), JadwalRuangan(), RuangKosong(), DaftarKelas(),

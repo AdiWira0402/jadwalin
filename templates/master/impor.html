@@ -3,36 +3,55 @@
 {% block isi %}
 <div class="kepala-hal"><a class="tombol garis ikon-saja" href="{% if slug == 'paket' %}{% url 'master:index' %}{% elif slug == 'jadwal' %}{% url 'booking:jadwal_tetap' %}{% else %}{% url 'master:daftar' slug %}{% endif %}">{% ikon "kiri" %}</a>
   <h1>Impor {{ judul }}</h1>
-  {% if fmt %}<div class="aksi">{% include "master/_bantuan_format.html" %}</div>{% endif %}</div>
+  <div class="aksi">
+    {% if fmt %}<a class="tombol garis kecil" href="{% url 'master:template' fmt.nama_file %}">{% ikon "unduh" %} Contoh file</a>
+    {% include "master/_bantuan_format.html" %}{% endif %}
+    <a class="tombol garis kecil" href="{% url 'master:riwayat_impor' %}">{% ikon "clock" %} Riwayat impor</a>
+  </div></div>
 
 {% if hasil %}
 <section class="kartu hasil-impor">
-  <h2>{% if hasil.disimpan %}Hasil impor{% elif hasil.error %}Ada {{ hasil.error|length }} masalah, belum ada yang disimpan{% else %}Pratinjau (belum disimpan){% endif %}</h2>
+  <h2>{% if hasil.disimpan %}Hasil impor{% elif hasil.jumlah_valid %}Pratinjau (belum disimpan){% else %}Belum ada yang bisa disimpan{% endif %}</h2>
+  {% if hasil.catatan %}<ul class="redup" style="font-size:.85rem">{% for c in hasil.catatan %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
   {% if hasil.file %}
   <div class="tabel-wadah" style="margin-bottom:1rem"><table class="tabel">
-    <thead><tr><th>File</th><th>Baru</th><th>Diubah</th><th>Dihapus</th><th>Dinonaktifkan</th><th>Sama (dilewati)</th></tr></thead>
-    <tbody>{% for f in hasil.file %}<tr><td>{{ f.nama_file }}</td><td>{{ f.ditambah }}</td><td>{{ f.diubah }}</td><td>{{ f.dihapus }}</td><td>{{ f.dinonaktifkan }}</td><td>{{ f.dilewati }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>Jenis data</th><th>Baru</th><th>Diubah</th><th>Dihapus</th><th>Dinonaktifkan</th><th>Sama (dilewati)</th></tr></thead>
+    <tbody>{% for f in hasil.file %}<tr><td>{{ f.judul }} <span class="redup">({{ f.nama_file }})</span></td><td>{{ f.ditambah }}</td><td>{{ f.diubah }}</td><td>{{ f.dihapus }}</td><td>{{ f.dinonaktifkan }}</td><td>{{ f.dilewati }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% endif %}
   {% if hasil.error %}
+    <h3 style="margin:.5rem 0">{{ hasil.error|length }} baris bermasalah</h3>
     <ol class="galat-daftar">{% for e in hasil.error|slice:":200" %}<li>{{ e }}</li>{% endfor %}</ol>
-    <p class="redup">Perbaiki file lalu unggah ulang.</p>
-  {% elif not hasil.disimpan %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="langkah" value="simpan">
-      <button class="tombol hijau" type="submit">{% ikon "cek" %} Simpan {{ hasil.total_perubahan }} perubahan</button>
+    {% if hasil.error|length > 200 %}<p class="redup">...dan {{ hasil.error|length|add:"-200" }} lainnya. Unduh baris_gagal.csv untuk daftar lengkap.</p>{% endif %}
+    {% if hasil.gagal %}<p><a class="tombol garis kecil" href="{% url 'master:unduh_gagal' %}">{% ikon "unduh" %} Unduh baris_gagal.csv</a>
+      <span class="redup" style="font-size:.85rem">berisi baris yang gagal + alasan + saran. Perbaiki di Excel, hapus kolom file/baris/alasan/saran, lalu unggah lagi.</span></p>{% endif %}
+  {% endif %}
+  {% if not hasil.disimpan and hasil.jumlah_valid %}
+    <form method="post" style="display:flex;gap:.5rem;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="langkah" value="simpan">
+      {% if hasil.error %}
+        <button class="tombol hijau" type="submit" name="mode" value="valid">{% ikon "cek" %} Simpan {{ hasil.jumlah_valid }} perubahan yang valid saja</button>
+      {% else %}
+        <button class="tombol hijau" type="submit" name="mode" value="semua">{% ikon "cek" %} Simpan {{ hasil.jumlah_valid }} perubahan</button>
+      {% endif %}
       <a class="tombol garis" href="">Batal</a></form>
+  {% elif hasil.disimpan %}
+    <p><a class="tombol garis kecil" href="{% url 'master:riwayat_impor' %}">Lihat riwayat / batalkan impor ini</a></p>
+  {% else %}
+    <p class="redup">Perbaiki file sesuai saran di atas, lalu unggah ulang.</p>
   {% endif %}
 </section>
 {% endif %}
 
 <form method="post" enctype="multipart/form-data" class="kartu" style="max-width:640px">{% csrf_token %}
   <input type="hidden" name="langkah" value="pratinjau">
-  <div class="bidang"><label for="berkas">{% if slug == "paket" %}File CSV (boleh pilih banyak) atau satu file .zip{% else %}File CSV{% endif %}</label>
-    <input id="berkas" type="file" name="berkas" required {% if slug == "paket" %}multiple accept=".csv,.zip"{% else %}accept=".csv"{% endif %}></div>
+  <div class="bidang"><label for="berkas">File CSV / Excel (.xlsx) / .zip, boleh pilih banyak sekaligus</label>
+    <input id="berkas" type="file" name="berkas" required multiple accept=".csv,.txt,.xlsx,.xlsm,.zip"></div>
+  <p class="redup" style="font-size:.85rem">Nama file bebas: jenis data dikenali dari judul kolom (baris pertama). Urutan file juga bebas, sistem memproses kelas dulu baru pengguna, dan seterusnya. Setiap sheet Excel dibaca sebagai satu tabel.</p>
   {% if slug == "paket" %}
-    <p class="redup" style="font-size:.85rem">Nama file yang dikenali: {% for f in semua_format %}<code>{{ f.nama_file }}</code> {% endfor %}</p>
+    <p class="redup" style="font-size:.85rem">Contoh file per jenis data:
+      {% for f in semua_format %}<a href="{% url 'master:template' f.nama_file %}"><code>{{ f.nama_file }}</code></a> {% endfor %}</p>
   {% endif %}
-  <p class="redup" style="font-size:.85rem">Langkah 1: unggah, lalu periksa pratinjaunya. Langkah 2: tekan Simpan. Data dicocokkan lewat kode/username, bukan id, jadi file dari database lain tetap aman.</p>
+  <p class="redup" style="font-size:.85rem">Langkah 1: unggah, lalu periksa pratinjaunya (belum ada yang disimpan). Langkah 2: tekan Simpan. Kalau ada baris yang salah, Anda bisa tetap menyimpan baris yang valid saja. Data mentah (PDF, foto, teks bebas)? Kirim ke Asisten AI, nanti dirapikan dulu.</p>
   <button class="tombol" type="submit">{% ikon "unggah" %} Unggah &amp; pratinjau</button>
 </form>
 {% endblock %}

@@ -217,15 +217,17 @@
   var inputBerkas = document.getElementById("input-berkas");
   if (inputBerkas) {
     var kartuFile = document.getElementById("file-terlampir");
-    var BOLEH = /\.(txt|csv|xlsx|pdf|docx)$/i;
+    var BOLEH = /\.(txt|csv|xlsx|pdf|docx|jpe?g|png|webp)$/i;
     var ukuran = function (b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB"; };
     var tampilkan = function () {
-      var f = inputBerkas.files[0];
-      kartuFile.hidden = !f;
-      if (!f) return;
-      document.getElementById("nama-file").textContent = f.name;
-      document.getElementById("ukuran-file").textContent =
-        f.name.split(".").pop().toUpperCase() + " · " + ukuran(f.size) + (f.size > 5 * 1048576 ? " · terlalu besar (maks 5 MB)" : "");
+      var fs = Array.prototype.slice.call(inputBerkas.files || []);
+      kartuFile.hidden = !fs.length;
+      if (!fs.length) return;
+      var total = fs.reduce(function (n, f) { return n + f.size; }, 0);
+      var besar = fs.some(function (f) { return f.size > 5 * 1048576; });
+      document.getElementById("nama-file").textContent = fs.length === 1 ? fs[0].name : fs.length + " file: " + fs.map(function (f) { return f.name; }).join(", ");
+      document.getElementById("ukuran-file").textContent = (fs.length === 1 ? fs[0].name.split(".").pop().toUpperCase() + " · " : "") +
+        ukuran(total) + (besar ? " · ada file terlalu besar (maks 5 MB per file)" : "") + (fs.length > 5 ? " · maks 5 file" : "");
     };
     inputBerkas.addEventListener("change", tampilkan);
     document.getElementById("hapus-file").addEventListener("click", function () {
@@ -253,10 +255,13 @@
       if (!adaFile(e)) return;
       e.preventDefault(); hitungSeret = 0; seret.hidden = true;
       if (!bolehKirim()) return;
-      var f = e.dataTransfer.files[0];
-      if (!f) return;
-      if (!BOLEH.test(f.name)) { alert("Format belum didukung. Pakai Excel (.xlsx), CSV, PDF, Word (.docx), atau teks."); return; }
-      var dt = new DataTransfer(); dt.items.add(f);   // satu file per pesan
+      var dt = new DataTransfer(), ditolak = [];
+      Array.prototype.forEach.call(inputBerkas.files || [], function (f) { dt.items.add(f); });   // file sebelumnya tetap
+      Array.prototype.forEach.call(e.dataTransfer.files, function (f) {
+        if (BOLEH.test(f.name)) dt.items.add(f); else ditolak.push(f.name);
+      });
+      if (ditolak.length) alert("Format belum didukung: " + ditolak.join(", ") + ". Pakai Excel, CSV, PDF, Word, teks, atau foto.");
+      if (!dt.files.length) return;
       inputBerkas.files = dt.files;
       tampilkan();
       if (kotak) kotak.focus();

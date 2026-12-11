@@ -4,10 +4,12 @@
 <div class="kepala-hal"><h1>Data Master</h1>
   <div class="aksi">
     <a class="tombol garis kecil" href="{% url 'master:impor' 'paket' %}">{% ikon "unggah" %} Impor paket</a>
+    <a class="tombol garis kecil" href="{% url 'master:riwayat_impor' %}">{% ikon "clock" %} Riwayat impor</a>
     <a class="tombol garis kecil" href="{% url 'master:ekspor' 'paket' %}">{% ikon "unduh" %} Ekspor semua (.zip)</a>
     <details class="bantuan"><summary title="Bantuan">?</summary><div class="isi-bantuan">
-      <b>Impor paket</b>: unggah beberapa file CSV sekaligus atau satu file .zip berisi CSV. Nama file harus:
-      {% for f in semua_format %}<code>{{ f.nama_file }}</code> {% endfor %}. Diproses berurutan dalam 1 transaksi.<br><br>
+      <b>Impor paket</b>: unggah beberapa file CSV/Excel sekaligus atau satu .zip. Nama file bebas; jenis data dikenali dari judul kolom dan diproses dengan urutan yang aman. Contoh file:
+      {% for f in semua_format %}<a href="{% url 'master:template' f.nama_file %}"><code>{{ f.nama_file }}</code></a> {% endfor %}<br><br>
+      <b>Riwayat impor</b>: setiap impor tercatat dan bisa dibatalkan.<br><br>
       <b>Ekspor semua</b>: unduh .zip berisi semua data (bisa untuk backup, diedit di Excel, lalu diimpor lagi untuk ubah/hapus massal).
     </div></details>
   </div>

@@ -11,9 +11,12 @@ from apps.core.paginasi import halaman
 
 from .csv_formats import FORMAT_PER_FILE, SEMUA_FORMAT
 from .entitas import ENTITAS, SEMUA_ENTITAS
-from .importer import Importer, baca_teks, ekspor_csv, ekspor_zip, file_dari_zip
+from .importer import (Importer, baca_teks, baris_gagal_csv, batalkan_impor, ekspor_csv, ekspor_zip,
+                       file_dari_excel, file_dari_zip, kenali_format, template_csv)
+from .models import RiwayatImpor
 
 KUNCI_SESI = "impor_tertunda"
+KUNCI_GAGAL = "impor_gagal"
 BATAS_SESI = 3 * 1024 * 1024
 
 
@@ -116,67 +119,137 @@ def aksi_massal(request, slug):
 # ----------------------------------------------------------------------
 # Impor: unggah -> pratinjau (tidak disimpan) -> konfirmasi -> simpan
 # ----------------------------------------------------------------------
+def _fmt_slug(slug):
+    """Format CSV untuk tab impor tertentu (None = paket, bebas jenis apa saja)."""
+    if slug == "paket":
+        return None
+    if slug == "jadwal":
+        return FORMAT_PER_FILE["jadwal.csv"]
+    return _entitas(slug).format_csv
+
+
 def _baca_unggahan(request, slug):
+    """Semua file unggahan -> {nama: isi CSV}. Boleh .csv/.txt, .xlsx, atau .zip; nama file bebas."""
     berkas = request.FILES.getlist("berkas")
     if not berkas:
-        raise ValueError("Pilih file CSV atau ZIP dulu.")
+        raise ValueError("Pilih file dulu (CSV, Excel .xlsx, atau .zip).")
+    fmt_tab = _fmt_slug(slug)
     file_teks = {}
     for f in berkas:
         if f.size > BATAS_SESI:
-            raise ValueError(f"{f.name} terlalu besar (maks 3 MB).")
+            raise ValueError(f"{f.name} terlalu besar (maks 3 MB). Saran: pecah jadi beberapa file.")
         data = f.read()
-        nama = f.name.lower().rsplit("/", 1)[-1]
-        if nama.endswith(".zip"):
-            file_teks.update(file_dari_zip(data))
-        elif nama.endswith(".csv"):
-            if slug != "paket":
-                nama = _entitas(slug).format_csv.nama_file  # tab tertentu: nama file bebas
-            elif nama not in FORMAT_PER_FILE:
-                raise ValueError(f"Nama file '{f.name}' tidak dikenali.")
-            file_teks[nama] = baca_teks(data)
+        nama = f.name.rsplit("/", 1)[-1]
+        kecil = nama.lower()
+        if kecil.endswith(".zip"):
+            isi = file_dari_zip(data)
+        elif kecil.endswith((".xlsx", ".xlsm")):
+            try:
+                isi = file_dari_excel(data, nama.rsplit(".", 1)[0])
+            except Exception:  # noqa: BLE001 - file rusak / bukan Excel
+                raise ValueError(f"{nama}: file Excel tidak bisa dibuka. Saran: simpan ulang sebagai .xlsx atau CSV.")
+        elif kecil.endswith((".csv", ".txt")):
+            isi = {nama: baca_teks(data)}
         else:
-            raise ValueError(f"{f.name}: hanya file .csv atau .zip.")
+            raise ValueError(f"{nama}: jenis file tidak didukung. Pakai .csv, .xlsx, atau .zip. "
+                             f"Data mentah (PDF, foto, teks bebas) bisa lewat Asisten AI.")
+        for n, teks in isi.items():
+            # Di tab tertentu (mis. Ruangan), file yang jenisnya tidak bisa ditebak dianggap jenis tab itu.
+            if fmt_tab and kenali_format(n, teks) is None:
+                n = fmt_tab.nama_file if fmt_tab.nama_file not in file_teks else f"{len(file_teks)}-{fmt_tab.nama_file}"
+            file_teks[n] = teks
+    if not file_teks:
+        raise ValueError("Tidak ada data CSV di dalam file yang diunggah.")
     return file_teks
+
+
+def _judul_impor(slug):
+    if slug == "paket":
+        return "Paket data (beberapa file)"
+    if slug == "jadwal":
+        return "Jadwal tetap"
+    return _entitas(slug).judul
+
+
+def _gagal_ke_sesi(request, hasil):
+    request.session[KUNCI_GAGAL] = [
+        {"nama_file": g.nama_file, "baris": g.baris, "data": g.data, "pesan": g.pesan, "saran": g.saran}
+        for g in hasil.gagal[:2000]]
 
 
 @hanya_admin
 def impor(request, slug):
-    if slug == "paket":
-        judul = "Paket data (beberapa file)"
-    elif slug == "jadwal":
-        judul = "Jadwal tetap (jadwal.csv)"
-    else:
-        judul = _entitas(slug).judul
+    judul = _judul_impor(slug)
     hasil = None
-    if request.method == "POST" and request.POST.get("langkah") == "pratinjau":
+    langkah = request.POST.get("langkah") if request.method == "POST" else None
+    if langkah == "pratinjau":
         try:
-            if slug == "jadwal":
-                f = request.FILES.get("berkas")
-                if not f:
-                    raise ValueError("Pilih file jadwal.csv dulu.")
-                file_teks = {"jadwal.csv": baca_teks(f.read())}
-            else:
-                file_teks = _baca_unggahan(request, slug)
-            hasil = Importer(request.user, dry_run=True).jalankan(file_teks)
-            if not hasil.error:
+            file_teks = _baca_unggahan(request, slug)
+            hasil = Importer(request.user, dry_run=True, sebagian=True).jalankan(file_teks)
+            _gagal_ke_sesi(request, hasil)
+            if hasil.jumlah_valid:
                 request.session[KUNCI_SESI] = {"slug": slug, "file": file_teks}
         except ValueError as err:
             messages.error(request, str(err))
-    elif request.method == "POST" and request.POST.get("langkah") == "simpan":
+    elif langkah == "simpan":
         tertunda = request.session.pop(KUNCI_SESI, None)
         if not tertunda or tertunda["slug"] != slug:
             messages.error(request, "Data pratinjau sudah kedaluwarsa. Unggah ulang filenya.")
             return redirect("master:impor", slug=slug)
-        file_teks = tertunda["file"]
-        hasil = Importer(request.user, dry_run=False).jalankan(file_teks)
+        sebagian = request.POST.get("mode") == "valid"
+        hasil = Importer(request.user, dry_run=False, sebagian=sebagian).jalankan(tertunda["file"])
+        _gagal_ke_sesi(request, hasil)
         if hasil.disimpan:
-            messages.success(request, f"Impor selesai: {hasil.total_perubahan} perubahan tersimpan.")
-            if slug == "jadwal":
-                return redirect("booking:jadwal_tetap")
-            return redirect("master:index" if slug == "paket" else "master:daftar", **({} if slug == "paket" else {"slug": slug}))
-    fmt = None if slug in ("paket",) else (FORMAT_PER_FILE["jadwal.csv"] if slug == "jadwal" else _entitas(slug).format_csv)
-    return render(request, "master/impor.html", {"slug": slug, "judul": judul, "hasil": hasil, "fmt": fmt,
+            messages.success(request, f"Impor selesai: {hasil.total_perubahan} perubahan tersimpan. "
+                                      f"Kalau keliru, bisa dibatalkan di Riwayat impor.")
+            if not hasil.gagal:
+                if slug == "jadwal":
+                    return redirect("booking:jadwal_tetap")
+                if slug == "paket":
+                    return redirect("master:index")
+                return redirect("master:daftar", slug=slug)
+    return render(request, "master/impor.html", {"slug": slug, "judul": judul, "hasil": hasil, "fmt": _fmt_slug(slug),
                                                  "semua_format": SEMUA_FORMAT})
+
+
+@hanya_admin
+def unduh_template(request, nama):
+    fmt = FORMAT_PER_FILE.get(nama)
+    if not fmt:
+        raise Http404
+    resp = HttpResponse(template_csv(fmt), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="contoh_{fmt.nama_file}"'
+    return resp
+
+
+@hanya_admin
+def unduh_gagal(request):
+    gagal = request.session.get(KUNCI_GAGAL) or []
+    if not gagal:
+        messages.info(request, "Tidak ada baris gagal untuk diunduh.")
+        return redirect("master:index")
+    resp = HttpResponse(baris_gagal_csv(gagal), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="baris_gagal.csv"'
+    return resp
+
+
+@hanya_admin
+def riwayat_impor(request):
+    page = halaman(request, RiwayatImpor.objects.select_related("user"), 30)
+    return render(request, "master/riwayat_impor.html", {"page": page})
+
+
+@hanya_admin
+@require_POST
+def batalkan(request, pk):
+    r = get_object_or_404(RiwayatImpor, pk=pk)
+    try:
+        for p in batalkan_impor(r, request.user):
+            messages.warning(request, p)
+        messages.success(request, "Impor dibatalkan. Data dikembalikan seperti sebelum impor.")
+    except ValueError as err:
+        messages.error(request, str(err))
+    return redirect("master:riwayat_impor")
 
 
 @hanya_admin

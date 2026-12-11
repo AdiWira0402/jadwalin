@@ -192,9 +192,9 @@ def asisten(request):
 
     if request.method == "POST":
         try:
-            f = request.FILES.get("berkas")
-            isi_file = berkas.ekstrak(f) if f else ""
-            p = AsistenService().kirim(request.user, request.data.get("pesan", ""), isi_file, f.name if f else "")
+            isi_file, nama_file = berkas.ekstrak_banyak(request.FILES.getlist("berkas"),
+                                                        boleh_ai=request.user.adalah_admin())
+            p = AsistenService().kirim(request.user, request.data.get("pesan", ""), isi_file, nama_file)
         except (ValueError, llm.AIError) as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"balasan": _pesan_json(p), "sisa_kuota": AsistenService.sisa_kuota(request.user)})
@@ -382,9 +382,9 @@ def asisten_kirim(request):
     from apps.asisten.layanan import AsistenService
 
     try:
-        f = request.FILES.get("berkas")
-        isi_file = berkas.ekstrak(f) if f else ""
-        p = AsistenService().kirim_latar(request.user, request.data.get("pesan", ""), isi_file, f.name if f else "")
+        isi_file, nama_file = berkas.ekstrak_banyak(request.FILES.getlist("berkas"),
+                                                    boleh_ai=request.user.adalah_admin())
+        p = AsistenService().kirim_latar(request.user, request.data.get("pesan", ""), isi_file, nama_file)
     except (ValueError, llm.AIError) as e:
         return Response({"detail": str(e)}, status=400)
     return Response({"pesan_id": p.pk, "mulai": p.dibuat_pada}, status=202)

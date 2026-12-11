@@ -94,8 +94,8 @@
     </div>
     <textarea name="pesan" rows="1" maxlength="2000" placeholder="{% if proses %}Tunggu jawaban asisten...{% else %}Tulis permintaanmu... (bisa seret file ke sini){% endif %}" id="pesan-chat"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}></textarea>
     <div class="baris-aksi">
-      <label class="tombol-bulat garis" title="Lampirkan file (Excel, CSV, PDF, Word, teks)">{% ikon "klip" %}
-        <input type="file" name="berkas" id="input-berkas" accept=".txt,.csv,.xlsx,.pdf,.docx" hidden></label>
+      <label class="tombol-bulat garis" title="Lampirkan file (Excel, CSV, PDF, Word, teks{% if user.adalah_admin %}, foto{% endif %}), boleh beberapa">{% ikon "klip" %}
+        <input type="file" name="berkas" id="input-berkas" accept=".txt,.csv,.xlsx,.pdf,.docx{% if user.adalah_admin %},.jpg,.jpeg,.png,.webp{% endif %}" multiple hidden></label>
       <small class="redup">Enter kirim · Shift+Enter baris baru</small>
       <button class="tombol-bulat" type="submit" title="Kirim"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}>{% ikon "kirim" %}</button>
     </div>

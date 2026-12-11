@@ -20,9 +20,8 @@ def chat(request):
         teks = request.POST.get("pesan", "")
         isi_file = nama_file = ""
         try:
-            f = request.FILES.get("berkas")
-            if f:
-                isi_file, nama_file = berkas.ekstrak(f), f.name
+            isi_file, nama_file = berkas.ekstrak_banyak(request.FILES.getlist("berkas"),
+                                                        boleh_ai=request.user.adalah_admin())
             # Langsung kembali; AI bekerja di latar. Halaman akan menampilkan "sedang berpikir" + timer.
             AsistenService().kirim_latar(request.user, teks, isi_file, nama_file)
         except (ValueError, llm.AIError) as e:

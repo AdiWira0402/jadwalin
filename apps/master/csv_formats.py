@@ -65,6 +65,8 @@ class FormatCsv(ABC):
     kolom = []          # urutan kolom saat ekspor (tanpa 'aksi')
     kunci = ""          # penjelasan kunci untuk halaman bantuan
     contoh = ""         # contoh 1 baris
+    contoh_lain = []    # baris contoh tambahan untuk file template
+    alias_kolom = []    # nama kolom lain yang juga dikenali (untuk menebak jenis file)
     catatan = ""
     model = None
     bisa_ubah = True
@@ -331,23 +333,37 @@ class UserCsv(FormatCsv):
              "penanggung_jawab", "no_hp", "aktif"]
     kunci = "username"
     contoh = "26511101,,Kadek Ayu,26511101,KORTI,PTI-2026-A,,,,ya"
+    contoh_lain = ["26511102,,Made Bagus,26511102,MAHASISWA,PTI-2026-A,,,,ya",
+                   'ayu.anggreni,,"Ayu Anggreni, S.Kom., M.Kom.",197910202007032001,DOSEN,,,,,ya',
+                   "hmj.ti,,HMJ Teknik Informatika,ORG-HMJTI,ORGANISASI,,,Ketua HMJ,081200000000,ya"]
+    alias_kolom = ["nim", "nip"]
     catatan = ("role: ADMIN, DOSEN, KORTI, MAHASISWA, ORGANISASI. Password kosong = sama dengan nomor induk "
                "dan wajib diganti saat login pertama. Saat ekspor kolom password selalu kosong. "
                "Kelas boleh ditulis SI-2025-IKI, 3 SI - IKI, atau SI-IKI (angkatan dari 2 digit awal NIM). "
                "Kolom 'nim' juga diterima sebagai nama lain 'nomor_induk'.")
 
     def cari(self, row):
-        return User.objects.filter(username__iexact=wajib(row, "username")).first()
+        username = (row.get("username") or row.get("nomor_induk") or row.get("nim") or row.get("nip") or "").strip()
+        if not username:
+            raise ValueError("Kolom 'username' atau 'nomor_induk' wajib diisi salah satu.")
+        return User.objects.filter(username__iexact=username).first()
 
     def isi(self, obj, row):
         baru = obj is None
         obj = obj or User()
-        obj.username = wajib(row, "username")
+        # Data minimal: username ATAU nomor induk (yang kosong diisi dari yang lain), nama, dan
+        # role (boleh kosong kalau kelas diisi: dianggap mahasiswa).
+        nomor = (row.get("nomor_induk") or row.get("nim") or row.get("nip") or "").strip()
+        obj.username = (row.get("username") or "").strip() or nomor
+        obj.nomor_induk = nomor or obj.username
+        if not obj.username:
+            raise ValueError("Kolom 'username' atau 'nomor_induk' wajib diisi salah satu.")
         obj.nama = wajib(row, "nama")
-        obj.nomor_induk = (row.get("nomor_induk") or row.get("nim") or "").strip()
-        if not obj.nomor_induk:
-            raise ValueError("Kolom 'nomor_induk' wajib diisi.")
-        role = wajib(row, "role").upper()
+        role = (row.get("role") or "").strip().upper()
+        if not role:
+            if not (row.get("kelas") or "").strip():
+                raise ValueError("Kolom 'role' wajib diisi (kelas kosong, jadi role tidak bisa ditebak).")
+            role = Role.MAHASISWA
         if role not in Role.values:
             raise ValueError(f"Role '{role}' tidak dikenal.")
         obj.role = role
@@ -494,7 +510,9 @@ class JadwalCsv(FormatCsv):
         detail = DetailBooking(keperluan=keterangan, mata_kuliah=mk, kelas=kelas, sesi=row.get("sesi", "").strip(),
                                pemakai_tipe=PemakaiTipe.KELAS if kelas else PemakaiTipe.UMUM)
         try:
-            BookingService().buat_jadwal_tetap(self.user, ruangan, mulai_dari, mulai, selesai, detail, ikut_semester=True)
+            jadwal, _ = BookingService().buat_jadwal_tetap(self.user, ruangan, mulai_dari, mulai, selesai, detail,
+                                                           ikut_semester=True)
+            return jadwal
         except BookingError as e:
             raise ValueError(e.pesan)
 
@@ -530,3 +548,34 @@ def pesan_error(e):
             return "; ".join(f"{k}: {' '.join(v)}" if k != "__all__" else " ".join(v) for k, v in e.message_dict.items())
         return " ".join(e.messages)
     return str(e)
+
+
+# Saran perbaikan untuk pesan error yang sering muncul. Dicocokkan dengan potongan teks pesan.
+_SARAN = [
+    ("Kelas '", "Buat kelasnya dulu di Data Master > Kelas, atau unggah kelas.csv bersamaan dengan file ini. "
+                "Tulis kelas seperti SI-2025-IKI (prodi-angkatan-label)."),
+    ("Prodi '", "Pastikan kode prodi sudah ada di Data Master > Prodi, atau unggah prodi.csv bersamaan."),
+    ("Jurusan '", "Pastikan jurusan sudah ada, atau unggah jurusan.csv bersamaan."),
+    ("Fakultas '", "Pastikan fakultas sudah ada, atau unggah fakultas.csv bersamaan."),
+    ("Ruangan '", "Pastikan nama ruangan sama persis dengan Data Master > Ruangan, atau unggah ruangan.csv."),
+    ("Mata kuliah '", "Pastikan kode mata kuliah sudah ada, atau unggah mata_kuliah.csv bersamaan."),
+    ("Dosen '", "Pastikan username dosen sudah ada, atau unggah users.csv bersamaan."),
+    ("Sesi '", "Isi sesi dengan kode jam kuliah, misalnya A-C (lihat Data Master > Jam Kuliah)."),
+    ("wajib diisi", "Isi kolom tersebut. Unduh template di halaman ini untuk melihat contohnya."),
+    ("harus angka", "Isi dengan angka saja, tanpa huruf atau spasi."),
+    ("harus ya/tidak", "Isi dengan ya atau tidak (boleh juga dikosongkan = ya)."),
+    ("Role '", "Pakai salah satu: ADMIN, DOSEN, KORTI, MAHASISWA, ORGANISASI."),
+    ("sudah ada", "Data dengan isi yang sama sudah dipakai. Ganti nilainya, atau hapus baris ini kalau duplikat."),
+    ("already exists", "Data dengan isi yang sama sudah dipakai. Ganti nilainya, atau hapus baris ini kalau duplikat."),
+    ("tanggal", "Tulis tanggal dengan format TAHUN-BULAN-HARI, misalnya 2026-12-25."),
+    ("Format jam", "Tulis jam seperti 07:30."),
+    ("tidak ditemukan", "Periksa ejaannya, atau tambahkan datanya dulu di Data Master."),
+    ("tidak ada", "Periksa ejaannya, atau tambahkan datanya dulu di Data Master."),
+]
+
+
+def saran_perbaikan(pesan):
+    for potongan, saran in _SARAN:
+        if potongan.lower() in pesan.lower():
+            return saran
+    return "Periksa isi baris ini dan bandingkan dengan template."

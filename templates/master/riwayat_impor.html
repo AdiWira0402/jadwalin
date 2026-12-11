@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load ui %}
+{% block judul %}Riwayat impor{% endblock %}
+{% block isi %}
+<div class="kepala-hal"><a class="tombol garis ikon-saja" href="{% url 'master:index' %}">{% ikon "kiri" %}</a>
+  <h1>Riwayat impor</h1></div>
+<p class="redup" style="font-size:.9rem">Membatalkan impor akan menghapus data yang ditambahkan oleh impor itu (atau menonaktifkannya kalau sudah dipakai) dan mengembalikan data yang diubah ke nilai lama. Data yang dihapus lewat kolom aksi=HAPUS tidak bisa dikembalikan.</p>
+<div class="tabel-wadah"><table class="tabel">
+  <thead><tr><th>Waktu</th><th>Oleh</th><th>Ringkasan</th><th>Jumlah</th><th></th></tr></thead>
+  <tbody>{% for r in page %}<tr>
+    <td>{{ r.dibuat_pada|date:"d-m-Y H.i" }}</td><td>{{ r.user.nama|default:"-" }}</td>
+    <td><code style="font-size:.8rem">{{ r.ringkasan }}</code></td><td>{{ r.perubahan|length }}</td>
+    <td>{% if r.dibatalkan_pada %}<span class="redup">dibatalkan {{ r.dibatalkan_pada|date:"d-m H.i" }}</span>
+        {% elif r.bisa_dibatalkan %}<form method="post" action="{% url 'master:batalkan_impor' r.pk %}" onsubmit="return confirm('Batalkan impor ini?')">{% csrf_token %}
+          <button class="tombol bahaya kecil" type="submit">Batalkan impor</button></form>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="5">Belum ada impor.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include "_paginasi.html" %}
+{% endblock %}

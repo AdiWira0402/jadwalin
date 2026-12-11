@@ -1,6 +1,6 @@
 {# Variabel: fmt (class FormatCsv) #}
 <details class="bantuan"><summary title="Format CSV">?</summary><div class="isi-bantuan">
-  <b>{{ fmt.nama_file }}</b><br>
+  <b>{{ fmt.nama_file }}</b> (nama file bebas, jenisnya dikenali dari judul kolom)<br>
   Kolom: <code>{{ fmt.kolom|join:"," }},aksi</code><br>
   Contoh: <code>{{ fmt.contoh }}</code><br>
   Kunci pencocokan: <b>{{ fmt.kunci }}</b>.<br>
@@ -10,5 +10,6 @@
     <li>Kolom <code>aksi</code> diisi <code>HAPUS</code> = data <b>dihapus</b>.</li>
   </ul>
   {% if fmt.catatan %}{{ fmt.catatan }}<br>{% endif %}
-  Pemisah boleh koma atau titik koma (Excel Indonesia). Semua baris dicek dulu; kalau ada yang salah, tidak ada yang disimpan.
+  Pemisah boleh koma atau titik koma (Excel Indonesia). Bisa juga file Excel (.xlsx). Semua baris dicek dulu di pratinjau; baris yang salah diberi alasan dan saran, dan Anda boleh menyimpan baris yang valid saja.<br>
+  <a href="{% url 'master:template' fmt.nama_file %}">Unduh contoh file</a>
 </div></details>
