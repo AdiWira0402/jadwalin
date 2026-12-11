@@ -1,7 +1,8 @@
 # Membuat APK Android secara otomatis di server GitHub (tidak perlu Android Studio di laptop).
 #
 # Kapan jalan:
-#   - setiap ada tag versi, misalnya:  git tag v1.0.1 && git push origin v1.0.1
+#   - setiap ada tag versi, misalnya:  git tag v1.0.1 && git push origin v1.0.1  (masuk Releases)
+#   - setiap perubahan folder mobile/ di branch main (APK uji coba di tab Actions)
 #   - atau manual: tab Actions > "Build APK" > Run workflow
 # Hasil: halaman Releases berisi jadwalin.apk (link tetap .../releases/latest/download/jadwalin.apk)
 #
@@ -15,6 +16,9 @@ name: Build APK
 on:
   push:
     tags: ["v*"]
+    # setiap perubahan kode mobile di main: APK uji coba (bisa diunduh dari tab Actions, tidak masuk Releases)
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/apk.yml"]
   workflow_dispatch:
 
 permissions:
