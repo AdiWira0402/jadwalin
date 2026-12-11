@@ -22,7 +22,7 @@ fun nilaiKunci(nama: String, env: String): String? = kunci.getProperty(nama) ?: 
 
 android {
     namespace = "id.jadwalin.jadwalin"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37   // dibutuhkan flutter_local_notifications & androidx.core terbaru
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
