@@ -6,7 +6,10 @@ dj-database-url>=2.2
 python-dotenv>=1.0
 whitenoise>=6.7
 PyMySQL>=1.1
+psycopg[binary]>=3.2
 gunicorn>=22.0; sys_platform != "win32"
 openpyxl>=3.1
 pypdf>=5.0
 python-docx>=1.1
+google-auth>=2.30   # push notification Firebase (FCM)
+requests>=2.32

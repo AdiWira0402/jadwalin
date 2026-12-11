@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% load static ui %}
+{% block judul %}Unduh aplikasi Android{% endblock %}
+{% block tubuh %}
+<div class="layar-login">
+  <div class="kotak-login">
+    <div class="merek-besar">
+      <img src="{% static 'img/logo.png' %}" alt="Logo {{ APP_NAME }}">
+      <h1>{{ APP_NAME }} untuk Android</h1>
+      <p class="redup">Jadwal, booking ruangan, asisten AI, dan notifikasi langsung di HP.</p>
+    </div>
+    <div class="kartu">
+      {% if apk_url %}
+        <a class="tombol penuh" href="{{ apk_url }}">{% ikon "unduh" %} Unduh APK (versi {{ apk_versi }})</a>
+      {% else %}
+        <p class="redup">File APK belum tersedia. Hubungi admin.</p>
+      {% endif %}
+      <ol class="redup" style="font-size:.88rem;padding-left:1.2rem;margin:.9rem 0 0">
+        <li>Buka file yang sudah diunduh.</li>
+        <li>Kalau muncul peringatan, izinkan <b>Instal dari sumber ini</b> (sekali saja).</li>
+        <li>Buka Jadwalin, masuk dengan akun yang sama seperti di web.</li>
+      </ol>
+      <p class="redup" style="margin:.8rem 0 0;font-size:.85rem;text-align:center"><a href="{% url 'akun:login' %}">Kembali ke halaman masuk</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}

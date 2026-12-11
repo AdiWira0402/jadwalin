@@ -4,9 +4,11 @@ Mengisi database dengan data awal.
     python manage.py siapkan_data                 # admin + data dummy FTK
     python manage.py siapkan_data --demo          # + contoh booking, antrean, pengajuan korti, konsultasi
     python manage.py siapkan_data --folder path   # impor paket CSV lain
+    python manage.py siapkan_data --jika-kosong   # dipakai saat deploy: hanya jalan kalau database masih kosong
 
 Semua nama, NIM, dan NIP di data contoh FIKTIF.
 """
+import os
 from datetime import time, timedelta
 from pathlib import Path
 
@@ -27,11 +29,16 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--folder", default=str(settings.BASE_DIR / "data" / "contoh"))
-        parser.add_argument("--admin-password", default="admin12345")
+        parser.add_argument("--admin-password", default=os.getenv("ADMIN_PASSWORD") or "admin12345")
+        parser.add_argument("--jika-kosong", action="store_true",
+                            help="Lewati kalau sudah ada user (aman dijalankan di setiap deploy).")
         parser.add_argument("--demo", action="store_true",
                             help="Tambah contoh booking dan matikan kewajiban ganti password (khusus demo).")
 
     def handle(self, *args, **o):
+        if o["jika_kosong"] and User.objects.exists():
+            self.stdout.write("Database sudah berisi data, siapkan_data dilewati.")
+            return
         folder = Path(o["folder"])
         if not folder.is_dir():
             raise CommandError(f"Folder {folder} tidak ada.")

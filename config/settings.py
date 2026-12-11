@@ -32,6 +32,11 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "")
+# Di Render, alamat https://<nama>.onrender.com otomatis diizinkan (variabel ini diisi oleh Render).
+RENDER_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
 
 # Versi aplikasi. Hanya ditampilkan di Profil > Tentang aplikasi.
 APP_NAME = "Jadwalin"
@@ -99,7 +104,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 #   SQLite (cepat): sqlite:///db.sqlite3
 # ---------------------------------------------------------------------------
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'db.sqlite3'}")
-DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60)}
+DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, conn_health_checks=True)}
 if DATABASES["default"]["ENGINE"] == "django.db.backends.mysql":
     import pymysql
 
@@ -137,6 +142,11 @@ AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_RESET_ON_SUCCESS = True
 AXES_LOCKOUT_TEMPLATE = "akun/terkunci.html"
 AXES_ENABLED = env_bool("AXES_ENABLED", True)
+# Di hosting (Render), semua request lewat proxy. IP asli pengguna ada di header X-Forwarded-For,
+# kalau tidak dipakai semua orang dianggap satu IP dan bisa saling terkunci.
+if env_bool("DI_BELAKANG_PROXY", bool(RENDER_HOST)):
+    AXES_IPWARE_PROXY_COUNT = 1
+    AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
 
 LANGUAGE_CODE = "id"
 TIME_ZONE = os.getenv("TIME_ZONE", "Asia/Makassar")
@@ -228,3 +238,9 @@ AI_MODEL = os.getenv("AI_MODEL", "gemini-3.5-flash-lite")
 AI_MODEL_CADANGAN = env_list("AI_MODEL_CADANGAN", "gemini-3.5-flash,gemini-3.6-flash")
 AI_API_KEY = os.getenv("AI_API_KEY", "")
 AI_KUOTA_HARIAN = int(os.getenv("AI_KUOTA_HARIAN", "30"))
+
+# Push notification Firebase: isi JSON service account (satu baris). Kosong = push dimatikan.
+FCM_KREDENSIAL = os.getenv("FCM_KREDENSIAL", "")
+# Link unduh APK terbaru (GitHub Releases). Tampil di halaman /unduh/ dan dipakai cek update aplikasi.
+APK_URL = os.getenv("APK_URL", "")
+APK_VERSI = os.getenv("APK_VERSI", "1.0.0")

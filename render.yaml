@@ -1,0 +1,37 @@
+# Blueprint Render: klik "New > Blueprint" di dashboard Render lalu pilih repository ini.
+# Nilai yang ditandai sync: false diisi manual di dashboard (rahasia, tidak ditulis di GitHub).
+services:
+  - type: web
+    name: jadwalin
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: ./build.sh
+    # 1 worker + 4 thread: hemat RAM (512 MB) dan asisten AI tetap bisa bekerja di thread latar.
+    startCommand: gunicorn config.wsgi --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /sehat/
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: DEBUG
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false          # connection string dari Neon
+      - key: ADMIN_PASSWORD
+        sync: false          # password admin pertama
+      - key: AI_API_KEY
+        sync: false          # key Gemini
+      - key: AI_PENYEDIA
+        value: gemini
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_MODEL_CADANGAN
+        value: gemini-3.5-flash,gemini-3.6-flash
+      - key: AI_KUOTA_HARIAN
+        value: "30"
+      - key: TIME_ZONE
+        value: Asia/Makassar
+      - key: FCM_KREDENSIAL
+        sync: false          # isi JSON service account Firebase (untuk push notification)

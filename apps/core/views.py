@@ -78,3 +78,14 @@ def service_worker(request):
 
 def offline(request):
     return render(request, "core/offline.html")
+
+
+def sehat(request):
+    """Cek server hidup (dipakai UptimeRobot setiap 10 menit supaya server gratis tidak tertidur).
+    Sengaja tidak menyentuh database, supaya database Neon tetap boleh tidur dan kuotanya hemat."""
+    return HttpResponse("ok", content_type="text/plain")
+
+
+def unduh(request):
+    """Halaman publik untuk mengunduh APK Android terbaru."""
+    return render(request, "core/unduh.html", {"apk_url": settings.APK_URL, "apk_versi": settings.APK_VERSI})

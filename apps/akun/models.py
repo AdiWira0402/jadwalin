@@ -380,6 +380,10 @@ class Notifikasi(models.Model):
         daftar = [cls(user=u, judul=judul[:120], isi=isi[:500], tautan=tautan[:200])
                   for u in {u.pk: u for u in users}.values() if u.pk != kecuali_id]
         cls.objects.bulk_create(daftar)
+        if daftar:
+            # Push notification ke HP (aplikasi Flutter). Berjalan di thread latar, tidak memperlambat request.
+            from . import push
+            push.kirim_latar([n.user_id for n in daftar], judul[:120], isi[:500], tautan[:200])
         return len(daftar)
 
     @classmethod
@@ -387,3 +391,19 @@ class Notifikasi(models.Model):
         """Semua mahasiswa di kelas-kelas tsb + dosen yang disebut."""
         users = list(User.objects.filter(kelas__in=kelas_list)) + list(dosen)
         return cls.kirim(users, judul, isi, tautan, kecuali=kecuali)
+
+
+class Perangkat(models.Model):
+    """HP yang memasang aplikasi Jadwalin. Token FCM dipakai untuk mengirim push notification."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="perangkat")
+    token = models.CharField(max_length=300, unique=True)
+    platform = models.CharField(max_length=20, default="android")
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+    terakhir_aktif = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "perangkat"
+
+    def __str__(self):
+        return f"{self.user} {self.platform}"

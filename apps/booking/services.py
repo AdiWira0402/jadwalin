@@ -221,6 +221,10 @@ class BookingService:
         booking.save(update_fields=["status", "catatan"])
         self.proses_antrean(booking.resource_id, booking.tanggal)
         LogAktivitas.catat(user, "batal", str(booking))
+        if booking.user_id != user.pk:   # dibatalkan orang lain (admin / dosen pemilik slot): beri tahu pemiliknya
+            Notifikasi.kirim([booking.user], "Booking dibatalkan",
+                             f"{booking.resource.nama} {waktu.tanggal_panjang(booking.tanggal)} "
+                             f"{booking.jam_mulai:%H.%M}: {booking.catatan}"[:500], "/booking/riwayat/")
         return booking
 
     @transaction.atomic
@@ -250,6 +254,9 @@ class BookingService:
         jadwal.status = StatusBooking.AKTIF
         jadwal.save(update_fields=["status"])
         LogAktivitas.catat(admin, "setujui", str(jadwal))
+        Notifikasi.kirim([jadwal.pemohon], "Pengajuan jadwal tetap disetujui",
+                         f"{jadwal.keperluan}: setiap {jadwal.nama_hari} {jadwal.jam_mulai:%H.%M} di {jadwal.ruangan}.",
+                         "/akun/jadwal-saya/")
 
     @transaction.atomic
     def tolak(self, admin, jadwal, alasan):
@@ -269,6 +276,8 @@ class BookingService:
         for tgl in set(tanggal):
             self.proses_antrean(jadwal.ruangan_id, tgl)
         LogAktivitas.catat(admin, "tolak", f"{jadwal}: {alasan}")
+        Notifikasi.kirim([jadwal.pemohon], "Pengajuan jadwal tetap ditolak", f"{jadwal.keperluan}: {alasan}"[:500],
+                         "/booking/riwayat/")
 
     def tolak_kedaluwarsa(self):
         """Pengajuan korti yang belum diproses sampai H-1 pertemuan pertama otomatis ditolak."""
@@ -299,6 +308,9 @@ class BookingService:
                 b.catatan = "Naik dari antrean"
                 b.save(update_fields=["status", "catatan"])
                 naik += 1
+                Notifikasi.kirim([b.user], "Antreanmu naik, booking aktif",
+                                 f"{resource.nama} {waktu.tanggal_panjang(b.tanggal)} {b.jam_mulai:%H.%M}-{b.jam_selesai:%H.%M}.",
+                                 "/booking/riwayat/")
         return naik
 
     @transaction.atomic

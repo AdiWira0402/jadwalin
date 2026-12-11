@@ -4,32 +4,42 @@ Semua aturan tetap lewat BookingService, sama persis dengan versi web.
 Login: POST /api/v1/token/ {username, password} -> {token}. Kirim header
 "Authorization: Token <token>" di setiap request berikutnya.
 """
-from django.db.models import Count, Q
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Count, Min, Q
 from django.shortcuts import get_object_or_404
+from rest_framework.authtoken.models import Token
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.akademik.models import MataKuliah
-from apps.booking.models import Booking, Ruangan, SlotKonsultasi, StatusBooking
+from apps.akun import push
+from apps.akun.models import LogAktivitas, Perangkat
+from apps.booking.models import Booking, JadwalTetap, Ruangan, SlotKonsultasi, StatusBooking
 from apps.booking.services import BookingError, BookingService, DetailBooking
 from apps.core import waktu
 
 from .serializers import BookingSerializer, BuatBookingSerializer, RuanganSerializer, SlotSerializer
 
 
-class SudahGantiPassword(permissions.BasePermission):
-    message = "Ganti password awal dulu lewat aplikasi web."
+class PakaiPeran(permissions.BasePermission):
+    """Ubah request.user menjadi class role-nya (Admin/Dosen/Korti/...) supaya method polymorphism berlaku.
+    Ganti password awal boleh dilewati (sama seperti versi web); aplikasi menampilkan pengingat
+    berdasarkan field wajib_ganti_password di /saya/."""
 
     def has_permission(self, request, view):
         u = request.user
         if u and u.is_authenticated:
             u.sebagai_peran()
-            return not u.wajib_ganti_password
+            return True
         return False
 
 
-IZIN = [permissions.IsAuthenticated, SudahGantiPassword]
+IZIN = [permissions.IsAuthenticated, PakaiPeran]
 
 
 def _error(e):
@@ -40,13 +50,33 @@ def _error(e):
 @api_view(["GET"])
 @permission_classes(IZIN)
 def saya(request):
+    from apps.asisten.layanan import AsistenService
+
     u = request.user
+    if u.role == "DOSEN":
+        terkait = [{"mk_id": p.mata_kuliah_id, "mata_kuliah": p.mata_kuliah.nama, "kelas": p.kelas.kode,
+                    "kelas_tampil": p.kelas.nama_tampil} for p in u.mengampu.select_related("mata_kuliah", "kelas__prodi")]
+    elif u.kelas_id:
+        terkait = [{"mk_id": p.mata_kuliah_id, "mata_kuliah": p.mata_kuliah.nama, "dosen": p.dosen.nama}
+                   for p in u.kelas.pengampu.select_related("mata_kuliah", "dosen")]
+    else:
+        terkait = []
     return Response({
-        "id": u.pk, "username": u.username, "nama": u.nama, "role": u.role,
+        "id": u.pk, "username": u.username, "nama": u.nama, "role": u.role, "nama_role": u.nama_role,
         "kelas": u.kelas.kode if u.kelas_id else None,
+        "kelas_tampil": u.kelas.nama_tampil if u.kelas_id else None,
+        "info": [{"label": a, "nilai": str(b)} for a, b in u.info_profil()],
         "menu": [m.item.kode for m in u.daftar_menu()],
+        "adalah_admin": u.adalah_admin(),
         "boleh_booking_ruangan": u.boleh_booking_ruangan(),
         "boleh_buat_jadwal_tetap": u.boleh_buat_jadwal_tetap(),
+        "butuh_persetujuan_jadwal_tetap": u.butuh_persetujuan_jadwal_tetap(),
+        "boleh_booking_konsultasi": u.boleh_booking_konsultasi(),
+        "wajib_ganti_password": u.wajib_ganti_password,
+        "mode_ai": u.mode_ai,
+        "sisa_kuota_ai": AsistenService.sisa_kuota(u),
+        "notif_belum_dibaca": u.notifikasi.filter(dibaca=False).count(),
+        "mata_kuliah_terkait": terkait,
     })
 
 
@@ -204,3 +234,252 @@ def notifikasi(request):
     return Response({"belum_dibaca": qs.filter(dibaca=False).count(), "notifikasi": [
         {"id": n.pk, "judul": n.judul, "isi": n.isi, "tautan": n.tautan, "dibaca": n.dibaca, "waktu": n.dibuat_pada}
         for n in qs[:50]]})
+
+
+# ======================================================================
+# Tambahan untuk aplikasi mobile Flutter (v3.2)
+# ======================================================================
+def _tanggal(teks, default):
+    try:
+        return waktu.parse_tanggal(teks) if teks else default
+    except ValueError:
+        raise ValueError("Format tanggal YYYY-MM-DD.")
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def versi(request):
+    """Dipakai aplikasi untuk cek update. Tidak perlu login."""
+    return Response({"server": settings.APP_VERSION, "apk_versi": settings.APK_VERSI, "apk_url": settings.APK_URL,
+                     "push": push.aktif()})
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def keluar(request):
+    """Logout dari HP: hapus token API dan token push perangkat ini."""
+    if request.data.get("token_perangkat"):
+        Perangkat.objects.filter(user=request.user, token=request.data["token_perangkat"]).delete()
+    Token.objects.filter(user=request.user).delete()
+    return Response({"ok": True})
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def ganti_password(request):
+    """{lama, baru}. Aturan sama dengan versi web (validator Django, minimal 6 karakter)."""
+    u = request.user
+    lama, baru = request.data.get("lama", ""), request.data.get("baru", "")
+    if not u.check_password(lama):
+        return Response({"detail": "Password lama salah."}, status=400)
+    try:
+        validate_password(baru, u)
+    except DjangoValidationError as e:
+        return Response({"detail": " ".join(e.messages)}, status=400)
+    u.set_password(baru)
+    u.wajib_ganti_password = False
+    u.save(update_fields=["password", "wajib_ganti_password"])
+    LogAktivitas.catat(u, "ganti_password")
+    return Response({"ok": True})
+
+
+@api_view(["POST", "DELETE"])
+@permission_classes(IZIN)
+def perangkat(request):
+    """POST {token, platform}: daftarkan HP untuk push notification. DELETE {token}: hapus."""
+    token = (request.data.get("token") or "").strip()
+    if not token or len(token) > 300:
+        return Response({"detail": "Token perangkat tidak valid."}, status=400)
+    if request.method == "DELETE":
+        Perangkat.objects.filter(user=request.user, token=token).delete()
+        return Response({"ok": True})
+    Perangkat.objects.update_or_create(token=token, defaults={
+        "user": request.user, "platform": (request.data.get("platform") or "android")[:20]})
+    return Response({"ok": True, "push_aktif": push.aktif()})
+
+
+@api_view(["GET"])
+@permission_classes(IZIN)
+def jadwal(request):
+    """Jadwal milik user (kuliah, booking, konsultasi) di rentang tanggal. Default: minggu ini."""
+    try:
+        dari = _tanggal(request.query_params.get("dari"), waktu.senin_dari(waktu.hari_ini()))
+        sampai = _tanggal(request.query_params.get("sampai"), dari + timedelta(days=6))
+    except ValueError as e:
+        return Response({"detail": str(e)}, status=400)
+    if (sampai - dari).days > 62 or sampai < dari:
+        return Response({"detail": "Rentang maksimal 62 hari."}, status=400)
+    qs = BookingService.jadwal_rentang(request.user, dari, sampai)
+    return Response({"dari": dari, "sampai": sampai, "jadwal": BookingSerializer(qs, many=True).data})
+
+
+@api_view(["GET"])
+@permission_classes(IZIN)
+def riwayat(request):
+    """Semua booking yang pernah dibuat user (terbaru dulu), 30 per halaman: ?halaman=1"""
+    halaman = max(1, int(request.query_params.get("halaman") or 1))
+    qs = Booking.objects.filter(user=request.user).select_related("resource", "mata_kuliah").order_by(
+        "-tanggal", "-jam_mulai")
+    awal = (halaman - 1) * 30
+    data = list(qs[awal:awal + 31])
+    return Response({"halaman": halaman, "ada_lagi": len(data) > 30,
+                     "booking": BookingSerializer(data[:30], many=True).data})
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def jadwal_tetap(request):
+    """Ajukan jadwal tetap mingguan. {ruangan, tanggal_mulai, jam_mulai, jam_selesai, keperluan,
+    jumlah_minggu? (kosong = sampai akhir semester), mata_kuliah?, kelas? (kode)}"""
+    from apps.akademik.models import Kelas
+
+    d = request.data
+    try:
+        r = get_object_or_404(Ruangan, pk=int(d.get("ruangan") or 0), aktif=True)
+        mulai_tgl = waktu.parse_tanggal(d.get("tanggal_mulai", ""))
+        mulai, selesai = waktu.parse_jam(d.get("jam_mulai", "")), waktu.parse_jam(d.get("jam_selesai", ""))
+        minggu = int(d["jumlah_minggu"]) if d.get("jumlah_minggu") else None
+    except (ValueError, IndexError, TypeError):
+        return Response({"detail": "Periksa lagi tanggal, jam, dan ruangan."}, status=400)
+    u = request.user
+    kelas = Kelas.objects.filter(kode=d.get("kelas")).first() if d.get("kelas") else None
+    if u.role == "KORTI":
+        kelas = u.kelas   # korti hanya untuk kelasnya sendiri
+    detail = DetailBooking(keperluan=d.get("keperluan", ""), kelas=kelas,
+                           mata_kuliah=MataKuliah.objects.filter(pk=d.get("mata_kuliah") or 0).first())
+    try:
+        j, jumlah = BookingService().buat_jadwal_tetap(u, r, mulai_tgl, mulai, selesai, detail,
+                                                        jumlah_minggu=minggu, ikut_semester=minggu is None)
+    except BookingError as e:
+        return _error(e)
+    return Response({"id": str(j.pk), "jumlah_pertemuan": jumlah, "status": j.status,
+                     "pesan": f"{jumlah} pertemuan " + ("diajukan, menunggu persetujuan admin."
+                                                       if j.status == StatusBooking.MENUNGGU else "tersimpan.")},
+                    status=201)
+
+
+# ---------------- Asisten AI: mode latar (aplikasi tidak perlu menunggu) ----------------
+def _kuota_json(user):
+    from apps.asisten.layanan import AsistenService
+
+    total = settings.AI_KUOTA_HARIAN
+    terpakai = AsistenService.terpakai_hari_ini(user)
+    return {"terpakai": terpakai, "total": total, "sisa": max(0, total - terpakai),
+            "token_hari_ini": AsistenService.token_hari_ini(user), "model": settings.AI_MODEL}
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def asisten_kirim(request):
+    """Kirim pesan, AI bekerja di latar. Balasan: {pesan_id}. Pantau lewat /asisten/status/."""
+    from apps.asisten import berkas, llm
+    from apps.asisten.layanan import AsistenService
+
+    try:
+        f = request.FILES.get("berkas")
+        isi_file = berkas.ekstrak(f) if f else ""
+        p = AsistenService().kirim_latar(request.user, request.data.get("pesan", ""), isi_file, f.name if f else "")
+    except (ValueError, llm.AIError) as e:
+        return Response({"detail": str(e)}, status=400)
+    return Response({"pesan_id": p.pk, "mulai": p.dibuat_pada}, status=202)
+
+
+@api_view(["GET"])
+@permission_classes(IZIN)
+def asisten_status(request):
+    from apps.asisten.layanan import AsistenService
+    from apps.asisten.models import PesanAI
+
+    p = AsistenService.sedang_proses(request.user)
+    gagal = (PesanAI.objects.filter(user=request.user, peran=PesanAI.Peran.USER).order_by("-dibuat_pada", "-id")
+             .values("status", "galat").first())
+    return Response({"proses": bool(p), "mulai": p.dibuat_pada if p else None,
+                     "galat_terakhir": gagal["galat"] if gagal and gagal["status"] == "GAGAL" else "",
+                     "kuota": _kuota_json(request.user)})
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def asisten_mode(request):
+    from apps.akun.models import ModeAI
+
+    mode = request.data.get("mode")
+    if mode not in ModeAI.values:
+        return Response({"detail": f"Mode harus salah satu dari {list(ModeAI.values)}."}, status=400)
+    request.user.mode_ai = mode
+    request.user.save(update_fields=["mode_ai"])
+    return Response({"mode": mode})
+
+
+@api_view(["POST"])
+@permission_classes(IZIN)
+def asisten_hapus(request):
+    from apps.asisten.models import PesanAI
+
+    PesanAI.objects.filter(user=request.user).exclude(status=PesanAI.Status.PROSES).delete()
+    return Response({"ok": True})
+
+
+# ---------------- Admin: ringkasan dan persetujuan dari HP ----------------
+class KhususAdmin(permissions.BasePermission):
+    message = "Khusus admin."
+
+    def has_permission(self, request, view):
+        return request.user.adalah_admin()
+
+
+def _pengajuan_json(j):
+    return {"id": str(j.pk), "keperluan": j.keperluan, "pemohon": j.pemohon.nama, "pemohon_role": j.pemohon.nama_role,
+            "ruangan": j.ruangan.nama, "hari": j.nama_hari, "jam_mulai": f"{j.jam_mulai:%H:%M}",
+            "jam_selesai": f"{j.jam_selesai:%H:%M}", "kelas": j.kelas.nama_tampil if j.kelas_id else j.pemakai,
+            "jumlah_pertemuan": j.jumlah, "mulai": j.mulai, "diajukan": j.dibuat_pada}
+
+
+@api_view(["GET"])
+@permission_classes(IZIN + [KhususAdmin])
+def admin_ringkasan(request):
+    from apps.akun.models import PermintaanReset, User
+
+    hari = waktu.hari_ini()
+    hari_ini = Booking.objects.filter(tanggal=hari, status__in=StatusBooking.menempati_slot())
+    return Response({
+        "tanggal": hari,
+        "pengajuan_menunggu": JadwalTetap.objects.filter(status=StatusBooking.MENUNGGU).count(),
+        "permintaan_reset": PermintaanReset.objects.filter(status=PermintaanReset.Status.BARU).count(),
+        "booking_hari_ini": hari_ini.count(),
+        "ruangan_terpakai_hari_ini": hari_ini.values("resource").distinct().count(),
+        "ruangan_aktif": Ruangan.objects.filter(aktif=True).count(),
+        "antrean_hari_ini": Booking.objects.filter(tanggal__gte=hari, status=StatusBooking.ANTRE).count(),
+        "pengguna": User.objects.filter(is_active=True).count(),
+        "booking_7_hari": [
+            {"tanggal": hari + timedelta(days=i),
+             "jumlah": Booking.objects.filter(tanggal=hari + timedelta(days=i),
+                                              status__in=StatusBooking.menempati_slot()).count()}
+            for i in range(7)],
+    })
+
+
+@api_view(["GET"])
+@permission_classes(IZIN + [KhususAdmin])
+def admin_pengajuan(request):
+    qs = (JadwalTetap.objects.filter(status=StatusBooking.MENUNGGU).select_related("pemohon", "ruangan", "kelas__prodi")
+          .annotate(jumlah=Count("pertemuan"), mulai=Min("pertemuan__tanggal")).order_by("mulai"))
+    return Response([_pengajuan_json(j) for j in qs])
+
+
+@api_view(["POST"])
+@permission_classes(IZIN + [KhususAdmin])
+def admin_proses(request, pk, aksi):
+    """aksi = setujui / tolak (tolak wajib {alasan})."""
+    j = get_object_or_404(JadwalTetap, pk=pk)
+    try:
+        if aksi == "setujui":
+            BookingService().setujui(request.user, j)
+        elif aksi == "tolak":
+            BookingService().tolak(request.user, j, request.data.get("alasan", ""))
+        else:
+            return Response({"detail": "Aksi harus setujui atau tolak."}, status=404)
+    except BookingError as e:
+        return _error(e)
+    j.refresh_from_db()
+    return Response({"id": str(j.pk), "status": j.status})
