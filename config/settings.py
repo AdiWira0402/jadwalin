@@ -227,6 +227,8 @@ LOGGING = {
     "loggers": {
         "jadwalin.audit": {"handlers": ["console"], "level": "INFO"},
         "django.security": {"handlers": ["console"], "level": "WARNING"},
+        # Error 500 ditulis ke log hosting (Railway/Render > Logs) supaya bisa dilacak.
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
     },
 }
 
