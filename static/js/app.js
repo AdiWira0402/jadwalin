@@ -191,8 +191,6 @@
       var t = formChat.querySelector("button[type=submit]");
       // ditunda sedikit supaya isi form tetap ikut terkirim
       setTimeout(function () { t.disabled = true; }, 0);
-      var info = document.getElementById("nama-file");
-      if (info) info.textContent = "Mengirim...";
     });
     // Tombol Kembali di HP memulihkan halaman lama dari cache: aktifkan lagi tombol kirim.
     window.addEventListener("pageshow", function (e) {
@@ -215,10 +213,53 @@
     };
     setTimeout(cek, 2000);
   }
-  document.querySelectorAll("input[data-nama-file]").forEach(function (inp) {
-    inp.addEventListener("change", function () {
-      var el = document.getElementById(inp.getAttribute("data-nama-file"));
-      if (el) el.textContent = inp.files.length ? "📎 " + inp.files[0].name + " ·" : "";
+  // Lampiran: kartu file di dalam kotak chat + seret (drag & drop) file ke halaman
+  var inputBerkas = document.getElementById("input-berkas");
+  if (inputBerkas) {
+    var kartuFile = document.getElementById("file-terlampir");
+    var BOLEH = /\.(txt|csv|xlsx|pdf|docx)$/i;
+    var ukuran = function (b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB"; };
+    var tampilkan = function () {
+      var f = inputBerkas.files[0];
+      kartuFile.hidden = !f;
+      if (!f) return;
+      document.getElementById("nama-file").textContent = f.name;
+      document.getElementById("ukuran-file").textContent =
+        f.name.split(".").pop().toUpperCase() + " · " + ukuran(f.size) + (f.size > 5 * 1048576 ? " · terlalu besar (maks 5 MB)" : "");
+    };
+    inputBerkas.addEventListener("change", tampilkan);
+    document.getElementById("hapus-file").addEventListener("click", function () {
+      inputBerkas.value = ""; tampilkan(); if (kotak) kotak.focus();
     });
-  });
+    // Kotak ketik ikut membesar sesuai isi (maks 160px, lihat CSS)
+    if (kotak) {
+      var tinggi = function () { kotak.style.height = "auto"; kotak.style.height = kotak.scrollHeight + "px"; };
+      kotak.addEventListener("input", tinggi);
+      document.querySelectorAll("[data-isi-chat]").forEach(function (b) { b.addEventListener("click", tinggi); });
+    }
+    var seret = document.getElementById("seret-sini"), hitungSeret = 0;
+    var adaFile = function (e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; };
+    var bolehKirim = function () { return !(kotak && kotak.disabled); };
+    window.addEventListener("dragenter", function (e) {
+      if (!adaFile(e) || !bolehKirim()) return;
+      e.preventDefault(); hitungSeret++; seret.hidden = false;
+    });
+    window.addEventListener("dragleave", function (e) {
+      if (!adaFile(e)) return;
+      hitungSeret = Math.max(0, hitungSeret - 1); if (!hitungSeret) seret.hidden = true;
+    });
+    window.addEventListener("dragover", function (e) { if (adaFile(e)) e.preventDefault(); });
+    window.addEventListener("drop", function (e) {
+      if (!adaFile(e)) return;
+      e.preventDefault(); hitungSeret = 0; seret.hidden = true;
+      if (!bolehKirim()) return;
+      var f = e.dataTransfer.files[0];
+      if (!f) return;
+      if (!BOLEH.test(f.name)) { alert("Format belum didukung. Pakai Excel (.xlsx), CSV, PDF, Word (.docx), atau teks."); return; }
+      var dt = new DataTransfer(); dt.items.add(f);   // satu file per pesan
+      inputBerkas.files = dt.files;
+      tampilkan();
+      if (kotak) kotak.focus();
+    });
+  }
 })();

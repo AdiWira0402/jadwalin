@@ -513,6 +513,66 @@ class AjukanPindahJadwalTetap(AlatUbah):
         return f"Jadwal dipindah: {baru} ({jumlah} pertemuan).", reverse("akun:jadwal_saya")
 
 
+class AjukanJadwalTetap(AlatUbah):
+    nama = "ajukan_jadwal_tetap"
+    deskripsi = ("Rencana booking kelas TETAP/mingguan baru (berulang setiap minggu sampai akhir semester atau "
+                 "sejumlah minggu). Korti: otomatis untuk kelasnya, lalu menunggu persetujuan admin. "
+                 "Cari dulu dengan cari_waktu_kosong mingguan=true kalau waktunya belum pasti.")
+    parameter = {"type": "object", "properties": {
+        "ruangan": {"type": "string"}, "mulai_tanggal": {"type": "string", "description": "YYYY-MM-DD pertemuan pertama"},
+        "jam_mulai": {"type": "string"}, "jam_selesai": {"type": "string"}, "keperluan": {"type": "string"},
+        "kelas": {"type": "string", "description": "kode kelas; korti tidak perlu mengisi"},
+        "kode_mk": {"type": "string"},
+        "jumlah_minggu": {"type": "integer", "description": "1-24; kosongkan = sampai akhir semester"}},
+        "required": ["ruangan", "mulai_tanggal", "jam_mulai", "jam_selesai", "keperluan"]}
+
+    def boleh(self, user):
+        return user.boleh_buat_jadwal_tetap()
+
+    def siapkan(self, user, arg):
+        r, t = _ruangan(arg), _tgl(arg, "mulai_tanggal")
+        m, s = _jam(arg, "jam_mulai"), _jam(arg, "jam_selesai")
+        kelas = _kelas_list([arg["kelas"]] if arg.get("kelas") else [])
+        if user.role == Role.KORTI:          # korti hanya boleh untuk kelasnya sendiri
+            if kelas and kelas[0].pk != user.kelas_id:
+                raise BookingError("Korti hanya bisa mengajukan jadwal tetap untuk kelasnya sendiri.")
+            kelas = [user.kelas]
+        dosen, kelas, mk = _peserta(user, kelas, _mk(arg))
+        minggu = arg.get("jumlah_minggu")
+        tanggal = (BookingService.tanggal_berulang(t, jumlah_minggu=int(minggu)) if minggu
+                   else BookingService.tanggal_berulang(t, sampai=_akhir_semester(t)))
+        if not tanggal:
+            raise BookingError("Semua tanggal jatuh pada hari libur.")
+        mesin = MesinPenjadwal(dosen, kelas, mk)
+        for tgl in tanggal:
+            bentrok = mesin.bentrok_peserta(tgl, m, s)
+            if bentrok:
+                raise BookingError(f"{waktu.tanggal_panjang(tgl)} bentrok: " + "; ".join(bentrok[:2]))
+        keperluan = (arg.get("keperluan") or "").strip()
+        peringatan = "" if r.kapasitas >= mesin.jumlah_peserta else \
+            f"Kapasitas {r.nama} ({r.kapasitas}) kurang dari {mesin.jumlah_peserta} mahasiswa."
+        rincian = [f"Setiap {waktu.hari_dari(t)} {m:%H.%M}-{s:%H.%M} di {r.nama} ({r.kapasitas} kursi)",
+                   f"Mulai {waktu.tanggal_panjang(t)}, {len(tanggal)} pertemuan", f"Keperluan: {keperluan}"]
+        if kelas:
+            rincian.append("Kelas: " + ", ".join(k.nama_tampil for k in kelas))
+        if user.butuh_persetujuan_jadwal_tetap():
+            rincian.append("Setelah disetujui di sini, pengajuan masih menunggu persetujuan admin.")
+        return {"judul": f"Jadwal tetap {keperluan}"[:150], "rincian": rincian, "peringatan": peringatan, "data": {
+            "ruangan_id": r.pk, "tanggal": t.isoformat(), "mulai": f"{m:%H:%M}", "selesai": f"{s:%H:%M}",
+            "keperluan": keperluan, "kelas_id": kelas[0].pk if kelas else None, "mk_id": mk.pk if mk else None,
+            "jumlah_minggu": int(minggu) if minggu else None}}
+
+    def eksekusi(self, user, data):
+        detail = DetailBooking(keperluan=data["keperluan"], mata_kuliah=MataKuliah.objects.filter(pk=data["mk_id"]).first(),
+                               kelas=Kelas.objects.filter(pk=data["kelas_id"]).first())
+        j, jumlah = layanan.buat_jadwal_tetap(
+            user, Ruangan.objects.get(pk=data["ruangan_id"]), waktu.parse_tanggal(data["tanggal"]),
+            waktu.parse_jam(data["mulai"]), waktu.parse_jam(data["selesai"]), detail,
+            jumlah_minggu=data["jumlah_minggu"], ikut_semester=not data["jumlah_minggu"])
+        status = "menunggu persetujuan admin" if j.status == StatusBooking.MENUNGGU else "aktif"
+        return f"Jadwal tetap {j} dibuat ({jumlah} pertemuan, {status}).", reverse("akun:jadwal_saya")
+
+
 class SusunSlotKonsultasi(AlatUbah):
     nama = "susun_slot_konsultasi"
     deskripsi = ("Untuk dosen: susun banyak slot konsultasi sekaligus dari jam kosong dosen "
@@ -629,7 +689,7 @@ class AjukanImpor(AlatUbah):
 
 SEMUA_ALAT = [JadwalSaya(), HariLibur(), DaftarRuangan(), JadwalRuangan(), RuangKosong(), DaftarKelas(),
               CariWaktu(), DaftarSlotKonsultasi(), FormatCsvAlat(), AjukanBooking(), AjukanBatal(),
-              AjukanPindahPertemuan(), AjukanPindahJadwalTetap(), SusunSlotKonsultasi(), AmbilKonsultasi(),
+              AjukanPindahPertemuan(), AjukanJadwalTetap(), AjukanPindahJadwalTetap(), SusunSlotKonsultasi(), AmbilKonsultasi(),
               AjukanImpor()]
 
 

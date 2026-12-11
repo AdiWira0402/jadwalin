@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="{{ APP_NAME }}">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ APP_VERSION }}">
 </head>
 <body class="{% if user.is_authenticated and user.mode_profesional and user.adalah_admin %}pro{% endif %}">
 {% block tubuh %}
@@ -66,6 +66,6 @@
   </nav>
 </div>
 {% endblock %}
-<script src="{% static 'js/app.js' %}" defer></script>
+<script src="{% static 'js/app.js' %}?v={{ APP_VERSION }}" defer></script>
 </body>
 </html>

@@ -21,10 +21,12 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (req.url.includes("/static/")) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    // Network-first: selalu ambil versi terbaru dari server; cache hanya dipakai saat offline.
+    // (Dulu cache-first: setelah update, browser laptop masih memakai app.js lama.)
+    e.respondWith(fetch(req).then((res) => {
       const salin = res.clone();
       caches.open(CACHE).then((c) => c.put(req, salin));
       return res;
-    })));
+    }).catch(() => caches.match(req, { ignoreSearch: true })));
   }
 });

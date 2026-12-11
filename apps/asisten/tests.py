@@ -14,6 +14,7 @@ from apps.booking.services import BookingError, DetailBooking
 from apps.booking.tests import DasarTes, buat_user
 
 from . import berkas
+from .alat import alat_untuk
 from .layanan import AsistenService
 from .llm import KlienPalsu
 from .models import PesanAI, RencanaAI
@@ -153,6 +154,20 @@ class AsistenTes(DasarAI):
         AsistenService.jalankan_rencana(self.dosen, r)
         self.assertEqual(r.status, RencanaAI.Status.DIJALANKAN)
         self.assertTrue(Booking.objects.filter(tanggal=self.lusa, keperluan="Kuliah tambahan").exists())
+
+    def test_korti_ajukan_jadwal_tetap_untuk_kelasnya(self):
+        korti = buat_user("korti9", Role.KORTI, kelas=self.kelas)
+        self.assertIn("ajukan_jadwal_tetap", alat_untuk(korti))
+        self.assertNotIn("ajukan_jadwal_tetap", alat_untuk(self.mhs))
+        senin = self.lusa + timedelta(days=7)
+        self.kirim(korti, [panggil("ajukan_jadwal_tetap", ruangan="R101", mulai_tanggal=str(senin), jam_mulai="13:00",
+                                   jam_selesai="14:40", keperluan="Kerja kelompok", jumlah_minggu=2), jawab("Rencana dibuat.")])
+        r = RencanaAI.objects.get()
+        self.assertEqual(r.data["kelas_id"], self.kelas.pk)
+        AsistenService.jalankan_rencana(korti, r)
+        self.assertEqual(r.status, RencanaAI.Status.DIJALANKAN, r.hasil)
+        j = JadwalTetap.objects.get(keperluan="Kerja kelompok")
+        self.assertEqual((j.kelas, j.status), (self.kelas, StatusBooking.MENUNGGU))   # menunggu admin
 
     def test_mode_langsung(self):
         self.dosen.mode_ai = ModeAI.LANGSUNG

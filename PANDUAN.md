@@ -23,6 +23,10 @@ sehingga bisa dibuka di HP, tablet, dan laptop, dan bisa di-*install* ke layar u
 - **AI lebih cepat dan hemat token:** jadwal user (sampai akhir pekan depan), mata kuliah yang diampu, libur, dan daftar
   ruangan langsung ditempel ringkas ke instruksi AI (`apps/asisten/konteks.py`). Pertanyaan jadwal biasa cukup **1 kali**
   panggil AI. Tabel booking diberi **index B-tree** tambahan. Detail kuota (klik lingkaran) sekarang menampilkan **token hari ini**.
+- **v3.1:** korti bisa mengajukan **booking kelas tetap** lewat AI (tetap menunggu persetujuan admin). Kotak chat baru:
+  tombol lampiran dan kirim di dalam kotak, kartu file terlampir yang jelas, file bisa **diseret (drag & drop)** dari
+  desktop. Service worker sekarang *network-first* untuk file statis, jadi browser laptop tidak lagi memakai `app.js`
+  lama setelah update (penyebab timer tidak jalan di desktop).
 - Penjelasan lengkap cara kerjanya ada di **bagian 16**.
 
 ### Yang baru di v2
@@ -345,11 +349,11 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-58 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+59 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
 header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin).
-`apps/asisten/tests.py` (27 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
+`apps/asisten/tests.py` (28 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
 peringatan kapasitas, susun slot konsultasi), pindah satu pertemuan / permanen / kuliah gabungan, notifikasi, hak akses
 pindah jadwal, alur AI memakai **KlienPalsu** (tanpa internet): tanya jadwal, rencana baru jalan setelah disetujui,
 mode langsung, rencana bentrok ditolak, AI tidak bisa melebihi hak user, kuota harian, impor data oleh admin,
@@ -508,6 +512,7 @@ User menulis pesan
 | `daftar_slot_konsultasi` | baca | mahasiswa, korti |
 | `format_csv` | baca | admin |
 | `ajukan_booking`, `ajukan_batal_booking` | ubah | yang boleh booking ruangan / pemilik booking |
+| `ajukan_jadwal_tetap` (booking kelas tetap/mingguan baru) | ubah | admin, dosen, korti (untuk kelasnya, lalu disetujui admin) |
 | `ajukan_pindah_pertemuan`, `ajukan_pindah_jadwal_tetap` | ubah | dosen pengampu, admin |
 | `susun_slot_konsultasi` | ubah | dosen |
 | `ajukan_ambil_konsultasi` | ubah | mahasiswa, korti |

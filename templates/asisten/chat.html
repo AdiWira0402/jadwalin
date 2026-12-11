@@ -85,12 +85,21 @@
 </section>
 
 <form method="post" enctype="multipart/form-data" class="kotak-chat" id="form-chat">{% csrf_token %}
-  <label class="tombol garis ikon-saja" title="Lampirkan file (Excel, CSV, PDF, Word, teks)">{% ikon "klip" %}
-    <input type="file" name="berkas" accept=".txt,.csv,.xlsx,.pdf,.docx" hidden data-nama-file="nama-file"></label>
-  <div class="isi-kotak">
-    <textarea name="pesan" rows="2" maxlength="2000" placeholder="{% if proses %}Tunggu jawaban asisten...{% else %}Tulis permintaanmu...{% endif %}" id="pesan-chat"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}></textarea>
-    <small class="redup" id="nama-file"></small>
+  <div class="isi-kotak" id="isi-kotak">
+    {# Kartu file terlampir: diisi oleh app.js setelah memilih / menyeret file #}
+    <div class="file-terlampir" id="file-terlampir" hidden>
+      <span class="file-ikon">{% ikon "klip" %}</span>
+      <span class="file-info"><b id="nama-file"></b><small id="ukuran-file"></small></span>
+      <button type="button" class="file-hapus" id="hapus-file" title="Hapus lampiran" aria-label="Hapus lampiran">&times;</button>
+    </div>
+    <textarea name="pesan" rows="1" maxlength="2000" placeholder="{% if proses %}Tunggu jawaban asisten...{% else %}Tulis permintaanmu... (bisa seret file ke sini){% endif %}" id="pesan-chat"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}></textarea>
+    <div class="baris-aksi">
+      <label class="tombol-bulat garis" title="Lampirkan file (Excel, CSV, PDF, Word, teks)">{% ikon "klip" %}
+        <input type="file" name="berkas" id="input-berkas" accept=".txt,.csv,.xlsx,.pdf,.docx" hidden></label>
+      <small class="redup">Enter kirim · Shift+Enter baris baru</small>
+      <button class="tombol-bulat" type="submit" title="Kirim"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}>{% ikon "kirim" %}</button>
+    </div>
   </div>
-  <button class="tombol ikon-saja" type="submit" title="Kirim"{% if not ai_aktif or not kuota.sisa or proses %} disabled{% endif %}>{% ikon "kirim" %}</button>
+  <div class="seret-sini" id="seret-sini" hidden>{% ikon "klip" %} Lepaskan file di sini</div>
 </form>
 {% endblock %}
