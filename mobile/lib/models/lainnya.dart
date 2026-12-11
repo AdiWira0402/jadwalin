@@ -106,3 +106,18 @@ class RingkasanAdmin {
         ],
       );
 }
+
+/// Kelas (untuk pilihan "Kelas lain..." dan "Kelas gabungan" di form booking).
+class KelasRingkas {
+  final String kode;
+  final String nama;
+  KelasRingkas({required this.kode, required this.nama});
+
+  factory KelasRingkas.fromJson(Map<String, dynamic> j) => KelasRingkas(kode: j['kode'], nama: j['nama'] ?? j['kode']);
+
+  @override
+  bool operator ==(Object other) => other is KelasRingkas && other.kode == kode;
+
+  @override
+  int get hashCode => kode.hashCode;
+}

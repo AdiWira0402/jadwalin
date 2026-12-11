@@ -131,22 +131,43 @@ class ApiClient {
     return [for (final r in data) Ruangan.fromJson(r)];
   }
 
+  Future<List<KelasRingkas>> daftarKelas() async => [for (final k in await get('kelas/')) KelasRingkas.fromJson(k)];
+
+  Future<List<Ruangan>> ruangan() async => [for (final r in await get('ruangan/')) Ruangan.fromJson(r)];
+
+  Future<List<CelahKosong>> waktuKosong(
+      {int? ruangan, String? gedung, required DateTime dari, required DateTime sampai, int durasi = 60, String urut = 'awal'}) async {
+    final data = await get('waktu-kosong/', {
+      if (ruangan != null) 'ruangan': '$ruangan',
+      if (gedung != null) 'gedung': gedung,
+      'dari': tgl(dari),
+      'sampai': tgl(sampai),
+      'durasi': '$durasi',
+      'urut': urut,
+    });
+    return [for (final c in data) CelahKosong.fromJson(c)];
+  }
+
   Future<Booking> buatBooking({required int ruangan, required DateTime tanggal, required String mulai,
-      required String selesai, required String keperluan, int? mataKuliah, String? kelas, bool antre = false}) async {
+      required String selesai, required String keperluan, int? mataKuliah, String? kelas,
+      List<String> kelasTambahan = const [], bool antre = false}) async {
     final data = await post('booking/', {
       'ruangan': ruangan, 'tanggal': tgl(tanggal), 'jam_mulai': mulai, 'jam_selesai': selesai,
       'keperluan': keperluan, 'antre': antre, if (mataKuliah != null) 'mata_kuliah': mataKuliah,
       if (kelas != null) ...{'pemakai_tipe': 'KELAS', 'pemakai': kelas},
+      if (kelasTambahan.isNotEmpty) 'kelas_tambahan': kelasTambahan,
     });
     return Booking.fromJson(data);
   }
 
   /// Mengembalikan pesan hasil dari server, misalnya "15 pertemuan diajukan, menunggu persetujuan admin."
   Future<String> buatJadwalTetap({required int ruangan, required DateTime mulaiTanggal, required String mulai,
-      required String selesai, required String keperluan, int? jumlahMinggu, int? mataKuliah, String? kelas}) async {
+      required String selesai, required String keperluan, int? jumlahMinggu, int? mataKuliah, String? kelas,
+      List<String> kelasTambahan = const []}) async {
     final data = await post('jadwal-tetap/', {
       'ruangan': ruangan, 'tanggal_mulai': tgl(mulaiTanggal), 'jam_mulai': mulai, 'jam_selesai': selesai,
       'keperluan': keperluan, if (jumlahMinggu != null) 'jumlah_minggu': jumlahMinggu, if (mataKuliah != null) 'mata_kuliah': mataKuliah, if (kelas != null) 'kelas': kelas,
+      if (kelasTambahan.isNotEmpty) 'kelas_tambahan': kelasTambahan,
     });
     return data['pesan'];
   }

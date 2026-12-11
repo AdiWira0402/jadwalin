@@ -1,14 +1,24 @@
 {% extends "base.html" %}{% load ui %}
-{% block judul %}Cari Ruang Kosong{% endblock %}
+{% block judul %}Cari Ruang{% endblock %}
 {% block isi %}
-<div class="kepala-hal"><h1>Cari Ruang Kosong</h1></div>
+<div class="kepala-hal"><h1>Cari Ruang</h1>
+  <div class="aksi"><details class="bantuan"><summary title="Bantuan">?</summary><div class="isi-bantuan">
+    <b>Pilih Waktu</b>: sudah tahu jamnya? Sistem mencarikan ruangan yang kosong di jam itu.<br><br>
+    <b>Pilih Ruangan</b>: sudah tahu ruangan atau gedungnya? Sistem mencarikan kapan ruangan itu kosong.
+  </div></details></div></div>
+<nav class="tab">
+  <a href="?tab=waktu" class="{% if tab == 'waktu' %}aktif{% endif %}">{% ikon "clock" %} Pilih Waktu</a>
+  <a href="?tab=ruangan" class="{% if tab == 'ruangan' %}aktif{% endif %}">{% ikon "lokasi" %} Pilih Ruangan</a>
+</nav>
+
+{% if tab == "waktu" %}
 {{ sesi|json_script:"data-sesi" }}
-<form method="get" class="kartu">
+<form method="get" class="kartu"><input type="hidden" name="tab" value="waktu">
   {% with f=form.tanggal %}{% include "_tanggal.html" %}{% endwith %}
   <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
   <div class="baris-2">{% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}{% with f=form.sesi_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
   <div class="baris-lebar">{% with f=form.kapasitas %}{% include "_bidang.html" %}{% endwith %}{% with f=form.gedung %}{% include "_bidang.html" %}{% endwith %}</div>
-  <button class="tombol penuh" type="submit">{% ikon "search" %} Cari</button>
+  <button class="tombol penuh" type="submit">{% ikon "search" %} Cari ruangan kosong</button>
 </form>
 {% if hasil is not None %}
   <h2>{{ hasil|length }} ruangan kosong</h2>
@@ -18,10 +28,54 @@
     <div class="item">
       <div class="atas-item"><span class="judul-item">{{ r.nama }}</span><span class="lencana">{{ r.kapasitas }} orang</span></div>
       <div class="meta"><span>{% ikon "lokasi" %}{{ r.gedung }}</span>{% if r.fasilitas %}<span>{{ r.fasilitas }}</span>{% endif %}</div>
-      <div class="aksi-item"><a class="tombol kecil" href="{% url 'booking:baru' %}?ruangan={{ r.pk }}&tanggal={{ form.cleaned_data.tanggal|date:'Y-m-d' }}&jam_mulai={{ form.cleaned_data.jam_mulai|time:'H:i' }}&jam_selesai={{ form.cleaned_data.jam_selesai|time:'H:i' }}">Booking ruangan ini</a></div>
+      <div class="aksi-item"><a class="tombol kecil" href="{% url 'booking:baru' %}?ruangan={{ r.pk }}&tanggal={{ form.cleaned_data.tanggal|date:'Y-m-d' }}&jam_mulai={{ form.cleaned_data.jam_mulai|time:'H:i' }}&jam_selesai={{ form.cleaned_data.jam_selesai|time:'H:i' }}">Booking ruangan ini</a>
+        <a class="tombol garis kecil" href="?tab=ruangan&ruangan={{ r.pk }}">Kapan lagi kosong?</a></div>
     </div>
     {% endfor %}
   </div>
-  {% else %}<div class="kosong">Tidak ada ruangan kosong di jam itu. Coba jam lain atau kurangi kapasitas.</div>{% endif %}
+  {% else %}<div class="kosong">Tidak ada ruangan kosong di jam itu. Coba jam lain, kurangi kapasitas, atau pakai tab Pilih Ruangan.</div>{% endif %}
+{% endif %}
+
+{% else %}
+<form method="get" class="kartu"><input type="hidden" name="tab" value="ruangan">
+  {% if form_ruang.non_field_errors %}<div class="galat">{{ form_ruang.non_field_errors.0 }}</div>{% endif %}
+  <div class="baris-2">{% with f=form_ruang.gedung %}{% include "_bidang.html" %}{% endwith %}{% with f=form_ruang.ruangan %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-2">{% with f=form_ruang.dari %}{% include "_bidang.html" %}{% endwith %}{% with f=form_ruang.sampai %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-2">{% with f=form_ruang.jam_dari %}{% include "_bidang.html" %}{% endwith %}{% with f=form_ruang.jam_sampai %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-2">{% with f=form_ruang.durasi %}{% include "_bidang.html" %}{% endwith %}{% with f=form_ruang.urut %}{% include "_bidang.html" %}{% endwith %}</div>
+  <button class="tombol penuh" type="submit">{% ikon "search" %} Cari waktu kosong</button>
+</form>
+{% if celah is not None %}
+  <h2>{{ celah|length }} waktu kosong{% if celah|length >= 200 %} (200 pertama){% endif %}</h2>
+  {% if celah %}
+  <div class="daftar dua">
+    {% for c in celah %}
+    <div class="item">
+      <div class="atas-item"><span class="judul-item">{{ c.tanggal|date:"l, d M" }} · {{ c.mulai|time:"H.i" }}-{{ c.selesai|time:"H.i" }}</span>
+        <span class="lencana">{{ c.durasi }}</span></div>
+      <div class="meta"><span>{% ikon "lokasi" %}{{ c.ruangan.nama }} · {{ c.ruangan.gedung }}</span><span>{{ c.ruangan.kapasitas }} orang</span></div>
+      <div class="aksi-item"><a class="tombol kecil" href="{% url 'booking:baru' %}?ruangan={{ c.ruangan.pk }}&tanggal={{ c.tanggal|date:'Y-m-d' }}&jam_mulai={{ c.mulai|time:'H:i' }}">Booking</a></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<div class="kosong">Ruangan ini penuh di rentang itu. Coba rentang tanggal lain atau durasi lebih pendek.</div>{% endif %}
+{% endif %}
+<script>
+  // Pilih gedung -> daftar ruangan hanya dari gedung itu
+  (function () {
+    var g = document.getElementById("id_gedung"), r = document.getElementById("id_ruangan");
+    if (!g || !r) return;
+    var semua = Array.prototype.slice.call(r.options).map(function (o) { return { v: o.value, t: o.text, g: o.getAttribute("data-gedung") }; });
+    var saring = function () {
+      var pilih = r.value;
+      r.innerHTML = "";
+      semua.forEach(function (o) {
+        if (!o.v || !g.value || o.g === g.value) { var el = new Option(o.t, o.v); r.add(el); }
+      });
+      r.value = pilih; if (r.value !== pilih) r.value = "";
+    };
+    g.addEventListener("change", saring); saring();
+  })();
+</script>
 {% endif %}
 {% endblock %}

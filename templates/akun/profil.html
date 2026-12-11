@@ -65,7 +65,7 @@
   <section class="kartu">
     <h3>{% ikon "keluar" %} Keluar</h3>
     <p class="redup">Keluar dari akun ini di perangkat ini.</p>
-    <form method="post" action="{% url 'akun:logout' %}">{% csrf_token %}<button class="tombol bahaya" type="submit">{% ikon "keluar" %} Keluar</button></form>
+    <form method="post" action="{% url 'akun:logout' %}">{% csrf_token %}<button class="tombol bahaya" type="submit">Keluar</button></form>
   </section>
 </div>
 {% endblock %}

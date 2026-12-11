@@ -141,7 +141,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTHENTICATION_BACKENDS = [
     "axes.backends.AxesStandaloneBackend",
-    "django.contrib.auth.backends.ModelBackend",
+    "apps.akun.backends.UsernameAtauNomorInduk",   # username ATAU NIM/NIP
 ]
 
 # Kunci login sementara setelah 5x salah (per username + IP), selama 15 menit.

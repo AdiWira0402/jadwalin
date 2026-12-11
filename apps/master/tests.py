@@ -98,3 +98,61 @@ class ImporV11Tes(DasarTes):
         rencana = alat.siapkan(self.admin, {"simpan_yang_valid": True, "file": [
             {"nama_file": "r.csv", "isi_csv": "nama,gedung,kapasitas\nR9,A,x\nR8,A,5\n"}]})
         self.assertTrue(rencana["peringatan"])
+
+
+class LoginNomorIndukTes(DasarTes):
+    def test_login_username_atau_nim(self):
+        from django.contrib.auth import authenticate
+        from django.test import RequestFactory
+
+        u = User.objects.get(username="dosen")
+        u.nomor_induk = "198701012020"
+        u.save()
+        req = RequestFactory().post("/")
+        self.assertEqual(authenticate(req, username="198701012020", password="rahasia-123"), u)
+        self.assertEqual(authenticate(req, username="DOSEN", password="rahasia-123"), u)
+        self.assertIsNone(authenticate(req, username="198701012020", password="salah"))
+        resp = self.client.post("/api/v1/token/", {"username": "198701012020", "password": "rahasia-123"})
+        self.assertEqual(resp.status_code, 200)
+
+
+class CariRuangTes(DasarTes):
+    def test_pilih_ruangan_mencari_waktu_kosong(self):
+        from datetime import time
+
+        from apps.booking.services import BookingService
+
+        self.booking(self.korti, mulai=time(8), selesai=time(10))
+        celah = BookingService().waktu_kosong_ruangan(Ruangan.objects.filter(nama="R101"), self.besok, self.besok, 60)
+        self.assertEqual([(c["mulai"], c["selesai"]) for c in celah][:2], [(time(7), time(8)), (time(10), time(23, 20))])
+        lama = BookingService().waktu_kosong_ruangan(Ruangan.objects.all(), self.besok, self.besok, 60, urut="lama")
+        self.assertEqual(lama[0]["selesai"], time(23, 20))
+        self.client.force_login(self.korti)
+        resp = self.client.get(reverse("booking:cari"), {"tab": "ruangan", "gedung": "A", "dari": self.besok,
+                                                         "sampai": self.besok, "durasi": 60, "urut": "awal"})
+        self.assertContains(resp, "waktu kosong")
+        self.assertContains(resp, 'data-gedung="A"')
+        resp = self.client.get(reverse("booking:cari"), {"tab": "waktu", "tanggal": self.besok,
+                                                         "jam_mulai": "13:00", "jam_selesai": "14:00"})
+        self.assertContains(resp, "1 ruangan kosong")
+
+
+class BookingKelasBertingkatTes(DasarTes):
+    def _kirim(self, **kw):
+        data = {"ruangan": self.r101.pk, "tanggal": self.besok, "jam_mulai": "13:00", "jam_selesai": "14:00",
+                "keperluan": "Kuliah pengganti", "pemakai_tipe": "KELAS", "pengulangan": "SEKALI", **kw}
+        return self.client.post(reverse("booking:baru"), data)
+
+    def test_kelasku_gabungan_dan_kelas_lain(self):
+        from apps.booking.models import Booking
+
+        self.client.force_login(self.dosen)
+        resp = self.client.get(reverse("booking:baru"))
+        self.assertContains(resp, "Kelas gabungan")
+        self._kirim(pilihan_kelas="GABUNGAN", pemakai_kelas=self.kelas.pk, kelas_gabungan=[self.kelas_lain.pk])
+        b = Booking.objects.get(jam_mulai="13:00")
+        self.assertEqual((b.pemakai, list(b.kelas_tambahan.all())), (self.kelas.kode, [self.kelas_lain]))
+        resp = self._kirim(pilihan_kelas="GABUNGAN", pemakai_kelas=self.kelas.pk, jam_mulai="15:00", jam_selesai="16:00")
+        self.assertContains(resp, "minimal satu kelas")
+        self._kirim(pilihan_kelas="LAIN", kelas_lain=self.kelas_lain.pk, jam_mulai="16:00", jam_selesai="17:00")
+        self.assertEqual(Booking.objects.get(jam_mulai="16:00").pemakai, self.kelas_lain.kode)

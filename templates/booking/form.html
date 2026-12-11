@@ -22,7 +22,12 @@
   {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
 
   {% with f=form.pemakai_tipe %}{% include "_bidang.html" %}{% endwith %}
-  <div data-tampil-jika="pemakai_tipe=KELAS">{% with f=form.pemakai_kelas %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div data-tampil-jika="pemakai_tipe=KELAS">
+    {% with f=form.pilihan_kelas %}{% include "_bidang.html" %}{% endwith %}
+    <div data-tampil-jika="pilihan_kelas=KELASKU|GABUNGAN">{% with f=form.pemakai_kelas %}{% include "_bidang.html" %}{% endwith %}</div>
+    <div data-tampil-jika="pilihan_kelas=GABUNGAN" class="daftar-centang">{% with f=form.kelas_gabungan %}{% include "_bidang.html" %}{% endwith %}</div>
+    <div data-tampil-jika="pilihan_kelas=LAIN">{% with f=form.kelas_lain %}{% include "_bidang.html" %}{% endwith %}</div>
+  </div>
   <div data-tampil-jika="pemakai_tipe=ORGANISASI|UMUM">{% with f=form.pemakai_nama %}{% include "_bidang.html" %}{% endwith %}</div>
 
   {% if form.bisa_berulang %}

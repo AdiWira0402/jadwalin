@@ -115,6 +115,36 @@ def ruang_kosong(request):
     return Response(RuanganSerializer(qs, many=True).data)
 
 
+@api_view(["GET"])
+@permission_classes(IZIN)
+def waktu_kosong(request):
+    """Tab "Pilih Ruangan": ?ruangan=<id> atau ?gedung=..&dari=YYYY-MM-DD&sampai=..&durasi=60&urut=awal|lama|ruang"""
+    from datetime import timedelta
+
+    p = request.query_params
+    try:
+        dari = waktu.parse_tanggal(p["dari"]) if p.get("dari") else waktu.hari_ini()
+        sampai = waktu.parse_tanggal(p["sampai"]) if p.get("sampai") else dari + timedelta(days=6)
+        durasi = int(p.get("durasi") or 60)
+        jam_dari = waktu.parse_jam(p["jam_dari"]) if p.get("jam_dari") else None
+        jam_sampai = waktu.parse_jam(p["jam_sampai"]) if p.get("jam_sampai") else None
+    except (ValueError, IndexError):
+        return Response({"detail": "Format tanggal YYYY-MM-DD, jam HH:MM, durasi dalam menit."}, status=400)
+    sampai = min(sampai, dari + timedelta(days=30))
+    if p.get("ruangan"):
+        rs = Ruangan.objects.filter(pk=p["ruangan"])
+    elif p.get("gedung"):
+        rs = Ruangan.objects.filter(gedung=p["gedung"])
+    else:
+        return Response({"detail": "Pilih ruangan atau gedung."}, status=400)
+    celah = BookingService().waktu_kosong_ruangan(rs, dari, sampai, max(durasi, 10), jam_dari, jam_sampai,
+                                                  p.get("urut") or "awal")
+    return Response([{"ruangan": RuanganSerializer(c["ruangan"]).data, "tanggal": c["tanggal"],
+                      "hari": waktu.hari_dari(c["tanggal"]), "mulai": c["mulai"].strftime("%H:%M"),
+                      "selesai": c["selesai"].strftime("%H:%M"), "menit": c["menit"], "durasi": c["durasi"]}
+                     for c in celah])
+
+
 @api_view(["GET", "POST"])
 @permission_classes(IZIN)
 def booking(request):
@@ -127,12 +157,30 @@ def booking(request):
     d = s.validated_data
     mk = MataKuliah.objects.filter(pk=d.get("mata_kuliah") or 0).first()
     detail = DetailBooking(keperluan=d["keperluan"], mata_kuliah=mk, pemakai_tipe=d.get("pemakai_tipe", ""),
-                           pemakai=d.get("pemakai", ""), antre_jika_penuh=d.get("antre", False))
+                           pemakai=d.get("pemakai", ""), antre_jika_penuh=d.get("antre", False),
+                           kelas_tambahan=_kelas_tambahan(d.get("kelas_tambahan"), d.get("pemakai")))
     try:
         b = BookingService().buat_booking(request.user, d["ruangan"], d["tanggal"], d["jam_mulai"], d["jam_selesai"], detail)
     except BookingError as e:
         return _error(e)
     return Response(BookingSerializer(b).data, status=201)
+
+
+def _kelas_tambahan(kode_list, kecuali=""):
+    """Kode kelas gabungan dari aplikasi -> objek Kelas (kode yang tidak dikenal diabaikan)."""
+    from apps.akademik.models import Kelas
+
+    kode = [k for k in (kode_list or []) if k and k != kecuali]
+    return tuple(Kelas.objects.filter(kode__in=kode)) if kode else ()
+
+
+@api_view(["GET"])
+@permission_classes(IZIN)
+def daftar_kelas(request):
+    """Semua kelas, untuk pilihan "Kelas lain..." dan "Kelas gabungan" di form booking."""
+    from apps.akademik.models import Kelas
+
+    return Response([{"kode": k.kode, "nama": k.nama_tampil} for k in Kelas.objects.select_related("prodi")])
 
 
 @api_view(["POST"])
@@ -351,8 +399,10 @@ def jadwal_tetap(request):
     kelas = Kelas.objects.filter(kode=d.get("kelas")).first() if d.get("kelas") else None
     if u.role == "KORTI":
         kelas = u.kelas   # korti hanya untuk kelasnya sendiri
+    tambahan = d.getlist("kelas_tambahan") if hasattr(d, "getlist") else d.get("kelas_tambahan")
     detail = DetailBooking(keperluan=d.get("keperluan", ""), kelas=kelas,
-                           mata_kuliah=MataKuliah.objects.filter(pk=d.get("mata_kuliah") or 0).first())
+                           mata_kuliah=MataKuliah.objects.filter(pk=d.get("mata_kuliah") or 0).first(),
+                           kelas_tambahan=_kelas_tambahan(tambahan, kelas.kode if kelas else ""))
     try:
         j, jumlah = BookingService().buat_jadwal_tetap(u, r, mulai_tgl, mulai, selesai, detail,
                                                         jumlah_minggu=minggu, ikut_semester=minggu is None)

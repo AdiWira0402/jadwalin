@@ -196,12 +196,18 @@ class BookingService:
             pemakai_tipe=pemakai_tipe, pemakai=pemakai, semester=semester if ikut_semester else None,
             status=status,
         )
-        Booking.objects.bulk_create([
+        dibuat = Booking.objects.bulk_create([
             Booking(resource=ruangan, user=user, tanggal=t, jam_mulai=mulai, jam_selesai=selesai,
                     keperluan=keperluan, jenis=JenisBooking.TETAP, jadwal_tetap=jadwal, status=status,
                     mata_kuliah=detail.mata_kuliah, pemakai_tipe=pemakai_tipe, pemakai=pemakai)
             for t in daftar
         ])
+        if detail.kelas_tambahan:   # kuliah gabungan: kelas lain ikut di setiap pertemuan
+            if not all(b.pk for b in dibuat):
+                dibuat = list(Booking.objects.filter(jadwal_tetap=jadwal))
+            Lewat = Booking.kelas_tambahan.through
+            Lewat.objects.bulk_create([Lewat(booking_id=b.pk, kelas_id=k.pk)
+                                       for b in dibuat for k in detail.kelas_tambahan])
         LogAktivitas.catat(user, "jadwal_tetap", f"{jadwal} {len(daftar)} pertemuan status={status}")
         return jadwal, len(daftar)
 
@@ -468,6 +474,49 @@ class BookingService:
         if gedung:
             qs = qs.filter(gedung=gedung)
         return qs.order_by("kapasitas", "gedung", "nama")
+
+    def waktu_kosong_ruangan(self, ruangan_qs, dari, sampai, durasi_menit=60, jam_dari=None, jam_sampai=None,
+                             urut="awal", batas=200):
+        """Kebalikan ruang_kosong: ruangannya sudah dipilih, cari KAPAN kosong.
+
+        Hasil: list dict {ruangan, tanggal, mulai, selesai, menit}, celah kosong >= durasi_menit di antara
+        booking yang menempati slot, dalam jam operasional (dan jam_dari..jam_sampai kalau diisi).
+        urut: "awal" (paling cepat), "lama" (celah terpanjang dulu), "ruang" (per nama ruangan).
+        """
+        from datetime import datetime
+
+        buka = max(waktu.jam_buka(), jam_dari or waktu.jam_buka())
+        tutup = min(waktu.jam_tutup(), jam_sampai or waktu.jam_tutup())
+        ruangan = list(ruangan_qs.filter(aktif=True))
+        libur = set(TanggalLibur.objects.filter(tanggal__range=(dari, sampai)).values_list("tanggal", flat=True))
+        terisi = {}
+        for b in (Booking.objects.filter(resource__in=ruangan, tanggal__range=(dari, sampai),
+                                         status__in=StatusBooking.menempati_slot())
+                  .values("resource_id", "tanggal", "jam_mulai", "jam_selesai")):
+            terisi.setdefault((b["resource_id"], b["tanggal"]), []).append((b["jam_mulai"], b["jam_selesai"]))
+        sekarang = waktu.sekarang()
+        hasil = []
+        tgl = dari
+        while tgl <= sampai:
+            if tgl not in libur:
+                for r in ruangan:
+                    awal = buka
+                    if tgl == sekarang.date() and sekarang.time() > awal:
+                        # mulai dari kelipatan 10 menit berikutnya
+                        m = waktu.menit(sekarang.time()) + 9
+                        awal = max(awal, datetime.strptime(f"{min(m // 60, 23):02d}:{m % 60 // 10 * 10:02d}", "%H:%M").time())
+                    for b_mulai, b_selesai in sorted(terisi.get((r.pk, tgl), [])) + [(tutup, tutup)]:
+                        akhir = min(b_mulai, tutup)
+                        if waktu.menit(akhir) - waktu.menit(awal) >= durasi_menit:
+                            m = waktu.menit(akhir) - waktu.menit(awal)
+                            hasil.append({"ruangan": r, "tanggal": tgl, "mulai": awal, "selesai": akhir, "menit": m,
+                                          "durasi": (f"{m // 60} jam " if m >= 60 else "") + (f"{m % 60} menit" if m % 60 else "")})
+                        awal = max(awal, b_selesai)
+            tgl += timedelta(days=1)
+        kunci = {"lama": lambda h: (-h["menit"], h["tanggal"], h["mulai"]),
+                 "ruang": lambda h: (h["ruangan"].gedung, h["ruangan"].nama, h["tanggal"], h["mulai"])}
+        hasil.sort(key=kunci.get(urut, lambda h: (h["tanggal"], h["mulai"], h["ruangan"].nama)))
+        return hasil[:batas]
 
     @staticmethod
     def booking_harian(tanggal, ruangan_ids):

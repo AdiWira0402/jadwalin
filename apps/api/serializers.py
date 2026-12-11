@@ -38,6 +38,7 @@ class BuatBookingSerializer(serializers.Serializer):
     pemakai_tipe = serializers.CharField(required=False, allow_blank=True)
     pemakai = serializers.CharField(required=False, allow_blank=True, max_length=100)
     antre = serializers.BooleanField(required=False, default=False)
+    kelas_tambahan = serializers.ListField(child=serializers.CharField(max_length=40), required=False, default=list)
 
 
 class SlotSerializer(serializers.ModelSerializer):

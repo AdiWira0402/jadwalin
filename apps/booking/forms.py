@@ -55,6 +55,59 @@ class CariRuangForm(RentangWaktuMixin, forms.Form):
         self.fields["sesi_selesai"].choices = pilihan_sesi("Opsional")
 
 
+class PilihRuanganSelect(forms.Select):
+    """<option> diberi data-gedung supaya daftar ruangan bisa disaring per gedung di browser."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opsi = super().create_option(name, value, label, selected, index, subindex, attrs)
+        obj = getattr(value, "instance", None)
+        if obj is not None:
+            opsi["attrs"]["data-gedung"] = obj.gedung
+        return opsi
+
+
+class CariWaktuRuangForm(forms.Form):
+    """Tab "Pilih Ruangan": ruangan/gedung sudah diketahui, cari kapan kosongnya."""
+    DURASI = [(30, "30 menit"), (60, "1 jam"), (90, "1,5 jam"), (120, "2 jam"), (180, "3 jam"), (240, "4 jam")]
+    URUT = [("awal", "Paling cepat"), ("lama", "Kosong paling lama"), ("ruang", "Per ruangan")]
+
+    ruangan = forms.ModelChoiceField(queryset=Ruangan.objects.filter(aktif=True), required=False,
+                                     empty_label="Semua ruangan di gedung", label="Ruangan",
+                                     widget=PilihRuanganSelect)
+    gedung = forms.ChoiceField(required=False)
+    dari = forms.DateField(widget=TanggalInput(), label="Dari tanggal")
+    sampai = forms.DateField(widget=TanggalInput(), label="Sampai tanggal")
+    durasi = forms.TypedChoiceField(choices=DURASI, coerce=int, initial=60, label="Butuh minimal")
+    jam_dari = forms.TimeField(required=False, widget=JamInput(), label="Antara jam")
+    jam_sampai = forms.TimeField(required=False, widget=JamInput(), label="sampai jam")
+    urut = forms.ChoiceField(choices=URUT, initial="awal", required=False, label="Urutkan")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        gedung = Ruangan.objects.filter(aktif=True).values_list("gedung", flat=True).distinct().order_by("gedung")
+        self.fields["gedung"].choices = [("", "Pilih gedung")] + [(g, g) for g in gedung]
+
+    def clean(self):
+        d = super().clean()
+        if not d.get("ruangan") and not d.get("gedung"):
+            raise forms.ValidationError("Pilih ruangan atau gedung dulu.")
+        dari, sampai = d.get("dari"), d.get("sampai")
+        if dari and sampai:
+            if sampai < dari:
+                self.add_error("sampai", "Tanggal akhir harus setelah tanggal awal.")
+            elif (sampai - dari).days > 30:
+                self.add_error("sampai", "Rentang maksimal 31 hari.")
+        if d.get("jam_dari") and d.get("jam_sampai") and d["jam_sampai"] <= d["jam_dari"]:
+            self.add_error("jam_sampai", "Jam akhir harus setelah jam awal.")
+        return d
+
+    def ruangan_qs(self):
+        d = self.cleaned_data
+        if d.get("ruangan"):
+            return Ruangan.objects.filter(pk=d["ruangan"].pk)
+        return Ruangan.objects.filter(gedung=d["gedung"])
+
+
 class BookingRuangForm(RentangWaktuMixin, forms.Form):
     SEKALI, BERULANG = "SEKALI", "BERULANG"
 
@@ -70,8 +123,15 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
                                          empty_label="Tidak terkait mata kuliah", label="Mata kuliah (opsional)")
     pemakai_tipe = forms.ChoiceField(choices=PemakaiTipe.choices, label="Dipakai oleh",
                                      widget=forms.RadioSelect)
+    KELASKU, GABUNGAN, LAIN = "KELASKU", "GABUNGAN", "LAIN"
+    pilihan_kelas = forms.ChoiceField(required=False, widget=forms.RadioSelect, label="Kelas yang memakai")
     pemakai_kelas = forms.ModelChoiceField(queryset=Kelas.objects.select_related("prodi"), required=False,
                                            empty_label="Pilih kelas", label="Kelas")
+    kelas_gabungan = forms.ModelMultipleChoiceField(queryset=Kelas.objects.select_related("prodi"), required=False,
+                                                    widget=forms.CheckboxSelectMultiple,
+                                                    label="Kelas yang ikut digabung")
+    kelas_lain = forms.ModelChoiceField(queryset=Kelas.objects.select_related("prodi"), required=False,
+                                        empty_label="Cari / pilih kelas", label="Kelas lain")
     pemakai_nama = forms.CharField(max_length=100, required=False, label="Nama organisasi / keterangan",
                                    widget=forms.TextInput(attrs={"placeholder": "Contoh: HMJ TI, Umum"}))
     pengulangan = forms.ChoiceField(choices=[(SEKALI, "Sekali saja"), (BERULANG, "Ulangi tiap minggu")],
@@ -87,7 +147,20 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
         self.fields["ruangan"].label_from_instance = lambda r: f"{r.nama} · {r.gedung} · {r.kapasitas} org"
         self.fields["sesi"].choices = pilihan_sesi("Opsional")
         self.fields["sesi_selesai"].choices = pilihan_sesi("Opsional")
-        self.fields["pemakai_kelas"].label_from_instance = lambda k: f"{k.nama_tampil} ({k.kode})"
+        label_kelas = lambda k: f"{k.nama_tampil} ({k.kode})"  # noqa: E731
+        for nama_field in ("pemakai_kelas", "kelas_gabungan", "kelas_lain"):
+            self.fields[nama_field].label_from_instance = label_kelas
+        # Pilihan kelas bertingkat: Kelasku -> Kelas gabungan -> Kelas lain...
+        # Daftar "kelas lain" baru tampil setelah opsinya dipilih, supaya user tidak tenggelam di daftar panjang.
+        self.kelas_saya = self._kelas_saya(user)
+        if self.kelas_saya:
+            self.fields["pemakai_kelas"].queryset = Kelas.objects.filter(pk__in=[k.pk for k in self.kelas_saya])
+            self.fields["pilihan_kelas"].choices = [(self.KELASKU, "Kelasku"), (self.GABUNGAN, "Kelas gabungan"),
+                                                    (self.LAIN, "Kelas lain...")]
+            self.fields["pemakai_kelas"].empty_label = None if len(self.kelas_saya) == 1 else "Pilih kelas"
+        else:
+            self.fields["pilihan_kelas"].choices = [(self.KELASKU, "Satu kelas"), (self.GABUNGAN, "Kelas gabungan")]
+        self.fields["pilihan_kelas"].initial = self.KELASKU
         tipe, nama = user.pemakai_default()
         self.fields["pemakai_tipe"].initial = tipe
         if tipe == PemakaiTipe.KELAS and user.kelas_id:
@@ -101,6 +174,17 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
         if not user.boleh_buat_jadwal_tetap():
             del self.fields["pengulangan"], self.fields["jumlah_minggu"], self.fields["ikut_semester"]
 
+    @staticmethod
+    def _kelas_saya(user):
+        """Kelas milik user: kelasnya sendiri (korti/mahasiswa) atau kelas yang diampu (dosen)."""
+        if user is None:
+            return []
+        if user.kelas_id:
+            return [user.kelas]
+        if user.role == "DOSEN":
+            return list(Kelas.objects.filter(pengampu__dosen=user).select_related("prodi").distinct())
+        return []
+
     @property
     def bisa_berulang(self):
         return "pengulangan" in self.fields
@@ -108,11 +192,22 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
     def clean(self):
         data = super().clean()
         tipe = data.get("pemakai_tipe")
+        data["kelas_terpilih"], data["kelas_tambahan"] = None, ()
         if tipe == PemakaiTipe.KELAS:
-            if not data.get("pemakai_kelas"):
-                self.add_error("pemakai_kelas", "Pilih kelas yang memakai ruangan.")
+            pilihan = data.get("pilihan_kelas") or self.KELASKU
+            kelas = data.get("kelas_lain") if pilihan == self.LAIN else data.get("pemakai_kelas")
+            if not kelas:
+                self.add_error("kelas_lain" if pilihan == self.LAIN else "pemakai_kelas",
+                               "Pilih kelas yang memakai ruangan.")
             else:
-                data["pemakai"] = data["pemakai_kelas"].kode
+                data["kelas_terpilih"] = kelas
+                data["pemakai_kelas"] = kelas
+                data["pemakai"] = kelas.kode
+            if pilihan == self.GABUNGAN:
+                tambahan = tuple(k for k in data.get("kelas_gabungan") or () if k != kelas)
+                if not tambahan:
+                    self.add_error("kelas_gabungan", "Centang minimal satu kelas yang ikut digabung.")
+                data["kelas_tambahan"] = tambahan
         else:
             data["pemakai"] = (data.get("pemakai_nama") or "").strip()
             if tipe == PemakaiTipe.ORGANISASI and not data["pemakai"]:
