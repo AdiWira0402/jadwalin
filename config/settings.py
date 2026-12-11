@@ -40,7 +40,7 @@ if RENDER_HOST:
 
 # Versi aplikasi. Hanya ditampilkan di Profil > Tentang aplikasi.
 APP_NAME = "Jadwalin"
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.2.0"
 
 INSTALLED_APPS = [
     "django.contrib.admin",

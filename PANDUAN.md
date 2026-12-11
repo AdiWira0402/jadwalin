@@ -349,7 +349,7 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-59 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+65 tes otomatis Django (+5 tes tampilan Flutter). `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
 header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin).
@@ -546,3 +546,77 @@ Untuk setiap tanggal dalam rentang (kecuali libur, hari/tanggal yang dilarang) d
 - Isi file unggahan diperlakukan sebagai **data**, bukan perintah (instruksi ke AI menyebut ini).
 - Kuota pesan per user per hari (`AI_KUOTA_HARIAN`) mencegah biaya membengkak.
 - File dibatasi 5 MB, jenis `.txt .csv .xlsx .pdf .docx`. PDF hasil scan (gambar) belum didukung.
+
+## 17. Online + aplikasi Android (v3.2)
+
+Tujuan: siapa saja bisa membuka web atau mengunduh APK lalu langsung login, **tanpa Tailscale** dan tanpa laptop menyala.
+
+```
+HP (APK Flutter) ──HTTPS──┐
+Browser (web/PWA) ─HTTPS──┼──> Render (Django, gratis) ──> Neon (PostgreSQL, gratis)
+                          │                         └──> Gemini (AI), Firebase (push)
+GitHub Actions ──membuat APK──> GitHub Releases (link unduh tetap)
+```
+
+### 17.1 Akun yang dibutuhkan (semua gratis, tanpa kartu kredit)
+GitHub, Render (login pakai GitHub), Neon (database), Firebase (push notification), UptimeRobot (ping supaya server tidak tidur).
+
+### 17.2 Database Neon
+1. neon.com → New project → nama `jadwalin`, region **Singapore**.
+2. Salin *connection string* (`postgresql://...?sslmode=require`). Ini nilai `DATABASE_URL`.
+
+### 17.3 Server di Render
+1. Push folder proyek ke GitHub (repository ini).
+2. Render → **New → Blueprint** → pilih repository → Render membaca `render.yaml`.
+3. Isi nilai rahasia yang diminta: `DATABASE_URL` (Neon), `ADMIN_PASSWORD`, `AI_API_KEY` (Gemini),
+   `APK_REPO` (`namakamu/jadwalin`), `FCM_KREDENSIAL` (lihat 17.5, boleh dikosongkan dulu).
+4. Deploy. `build.sh` otomatis: install library → collectstatic → migrate → isi data awal (hanya saat database kosong).
+5. Alamat jadi: `https://jadwalin.onrender.com` (atau nama lain yang diberikan Render).
+6. UptimeRobot → New monitor HTTP(s) → `https://<alamat>/sehat/` setiap 10 menit. Server gratis Render tidur
+   setelah 15 menit tanpa pengunjung; ping ini menjaganya tetap bangun. `/sehat/` tidak menyentuh database,
+   jadi kuota Neon tetap hemat.
+
+### 17.4 APK otomatis (GitHub Actions)
+File `.github/workflows/apk.yml`. Setiap ada tag versi, GitHub membuat APK dan menaruhnya di **Releases**:
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+Secrets yang perlu diisi di GitHub (Settings → Secrets and variables → Actions):
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (kunci tanda tangan APK, wajib sama setiap rilis
+supaya HP bisa update), `GOOGLE_SERVICES_JSON` (push). Variable: `SERVER_URL` = alamat Render.
+Link unduh tetap: `https://github.com/<akun>/<repo>/releases/latest/download/jadwalin.apk`.
+Halaman `/unduh/` di web dan dialog "Versi baru tersedia" di aplikasi membaca rilis terbaru otomatis (`apps/core/rilis.py`).
+Repository harus **public** supaya file APK di Releases bisa diunduh orang lain (`.env` dan kunci tidak ikut ter-upload).
+
+### 17.5 Push notification (Firebase)
+1. console.firebase.google.com → project `jadwalin` → tambah aplikasi **Android**, package `id.jadwalin.jadwalin`.
+2. Unduh `google-services.json` → isi seluruh teksnya ke secret GitHub `GOOGLE_SERVICES_JSON`.
+3. Project settings → Service accounts → **Generate new private key** → isi seluruh teks JSON-nya ke `FCM_KREDENSIAL` di Render.
+4. Alur: HP mengirim token ke `POST /api/v1/perangkat/`. Setiap `Notifikasi.kirim()` (jadwal dipindah, pengajuan
+   disetujui/ditolak, antrean naik, booking dibatalkan orang lain) juga mengirim push lewat `apps/akun/push.py`.
+   Push dikirim setelah transaksi tersimpan (`transaction.on_commit`), jadi uji coba rencana AI tidak memicu push.
+
+### 17.6 Struktur aplikasi Flutter (`mobile/`)
+| Folder | Isi |
+|---|---|
+| `lib/models/` | class data: `Pengguna`, `Booking`, `Ruangan`, `PesanAI`, `RencanaAI`, `KuotaAI`, `Pengajuan`, ... (masing-masing `fromJson`) |
+| `lib/models/peran.dart` | **polymorphism**: `Peran` abstrak, turunan `PeranAdmin`, `PeranDosen`, `PeranMahasiswa`, `PeranKorti extends PeranMahasiswa`, `PeranOrganisasi` menentukan menu bawah |
+| `lib/services/api_client.dart` | **encapsulation**: satu-satunya class yang memanggil server; error diubah jadi `ApiException` |
+| `lib/services/sesi.dart` | status login (token tersimpan di HP), `ChangeNotifier` + Provider |
+| `lib/services/push.dart` | Firebase Messaging + notifikasi lokal |
+| `lib/screens/` | satu file per layar: login, jadwal, cari ruang + form booking, asisten AI, konsultasi, riwayat, notifikasi, profil, admin |
+| `lib/widgets/` | komponen yang dipakai ulang: kartu booking, cincin kuota, teks AI, keadaan kosong |
+| `test/tampilan_test.dart` | tes tampilan dengan data asli dari API, hasil screenshot di `test/screenshot/` |
+
+Menu per role: Admin (Ringkasan, Pengajuan, Asisten, Cari Ruang, Profil), Dosen (Jadwal, Cari Ruang, Asisten, Riwayat, Profil),
+Korti (Jadwal, Cari Ruang, Asisten, Konsultasi, Profil), Mahasiswa (Jadwal, Konsultasi, Asisten, Riwayat, Profil),
+Organisasi (Jadwal, Cari Ruang, Asisten, Riwayat, Profil).
+
+Uji coba aplikasi dengan server lokal (Laragon/Tailscale): di layar login **ketuk logo 5 kali**, isi alamat server, simpan.
+
+### 17.7 API baru untuk mobile
+`GET versi/` (tanpa login), `POST keluar/`, `POST password/`, `POST|DELETE perangkat/`, `GET jadwal/?dari=&sampai=`,
+`GET riwayat/?halaman=`, `POST jadwal-tetap/`, `POST asisten/kirim/` (AI di latar), `GET asisten/status/`,
+`POST asisten/mode/`, `POST asisten/hapus/`, admin: `GET admin/ringkasan/`, `GET admin/pengajuan/`,
+`POST admin/pengajuan/<id>/setujui|tolak/`. Semua di `apps/api/views.py`, dites di `apps/api/tests.py`.

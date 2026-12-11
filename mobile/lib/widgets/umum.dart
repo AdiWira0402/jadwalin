@@ -60,7 +60,9 @@ class PemuatState<T> extends State<Pemuat<T>> {
 
   Future<void> muatUlang() async {
     final f = widget.muat();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+    });
     try {
       await f;
     } catch (_) {}

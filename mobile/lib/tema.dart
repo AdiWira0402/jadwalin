@@ -35,7 +35,7 @@ ThemeData temaJadwalin() {
     scaffoldBackgroundColor: Warna.latar,
     appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white, foregroundColor: Color(0xFF1F2937), elevation: 0, scrolledUnderElevation: 1,
-        centerTitle: false, titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFF1F2937))),
+        centerTitle: false, titleTextStyle: TextStyle(fontFamily: 'Roboto', fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFF1F2937))),
     cardTheme: CardThemeData(
       color: Colors.white,
       elevation: 0,

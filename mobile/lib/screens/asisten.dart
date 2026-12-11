@@ -180,10 +180,11 @@ class _AsistenScreenState extends State<AsistenScreen> {
     final pengguna = context.watch<Sesi>().pengguna!;
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 16,
         title: const Row(children: [
           Icon(Icons.auto_awesome, color: Warna.biru, size: 22),
           SizedBox(width: 8),
-          Text('Asisten AI'),
+          Flexible(child: Text('Asisten AI', overflow: TextOverflow.ellipsis)),
         ]),
         actions: [
           if (_kuota != null) CincinKuota(_kuota!),

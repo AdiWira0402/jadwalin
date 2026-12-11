@@ -30,9 +30,10 @@ class ApiException implements Exception {
 class ApiClient {
   String server;
   String? token;
-  final http.Client _http = http.Client();
+  final http.Client _http;
 
-  ApiClient({required this.server, this.token});
+  /// [klien] bisa diganti dengan MockClient saat tes otomatis.
+  ApiClient({required this.server, this.token, http.Client? klien}) : _http = klien ?? http.Client();
 
   Uri _url(String path, [Map<String, String>? query]) =>
       Uri.parse('${server.replaceAll(RegExp(r'/+$'), '')}/api/v1/$path').replace(queryParameters: query);

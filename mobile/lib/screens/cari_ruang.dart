@@ -32,10 +32,13 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
       tampilkanPesan(context, 'Jam selesai harus setelah jam mulai.', galat: true);
       return;
     }
-    setState(() => _hasil = context
+    final hasil = context
         .read<Sesi>()
         .api
-        .ruangKosong(_tanggal, _jam(_mulai), _jam(_selesai), kapasitas: int.tryParse(_kapasitas.text) ?? 0));
+        .ruangKosong(_tanggal, _jam(_mulai), _jam(_selesai), kapasitas: int.tryParse(_kapasitas.text) ?? 0);
+    setState(() {
+      _hasil = hasil;
+    });
   }
 
   Future<void> _pilihTanggal() async {
