@@ -580,8 +580,9 @@ GitHub, Render atau Railway (login pakai GitHub), Neon (database), Firebase (pus
 Render kadang meminta kartu kredit untuk verifikasi. Railway paket Free tidak meminta kartu
 (kredit $5 per bulan, RAM 0,5 GB, cukup untuk Jadwalin).
 1. railway.com → login pakai GitHub → **New Project → Deploy from GitHub repo** → pilih repository.
-2. Railway membaca `railway.json`: build = collectstatic, start = `start.sh` (migrate → isi data awal di
-   latar belakang kalau database kosong → gunicorn), cek kesehatan = `/sehat/`. Versi Python dari `.python-version`.
+2. Railway membaca `railway.json`: build = collectstatic, start = gunicorn. File `gunicorn.conf.py` dibaca
+   otomatis oleh gunicorn: sebelum menerima pengunjung ia menjalankan migrate, lalu mengisi data awal di latar
+   belakang kalau database kosong. Jadi tetap jalan walau perintah start di dashboard hosting berbeda, cek kesehatan = `/sehat/`. Versi Python dari `.python-version`.
    Pilih region **Southeast Asia** (Settings → Deploy → Regions) supaya dekat dengan Neon di Singapura;
    dari US, setiap query bolak-balik ±200 ms dan isi data awal (±9.000 query) bisa makan puluhan menit.
 3. Tab **Variables** → isi variabel yang sama seperti `render.yaml` (SECRET_KEY, DATABASE_URL, ADMIN_PASSWORD,
