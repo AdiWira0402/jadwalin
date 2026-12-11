@@ -123,6 +123,26 @@ class AsistenTes(DasarAI):
         hasil_alat = json.loads(klien.terkirim[1][-1]["content"])
         self.assertEqual(hasil_alat["jadwal"][0]["keperluan"], "Basis Data")
 
+    def test_konteks_ringkas_berisi_jadwal_dan_id(self):
+        """Instruksi sistem sudah memuat jadwal + id pertemuan, jadi AI tidak perlu memanggil alat dulu."""
+        klien = KlienPalsu([jawab("Besok Basis Data.")])
+        AsistenService(klien).kirim(self.dosen, "jadwalku besok?")
+        sistem = klien.terkirim[0][0]["content"]
+        self.assertIn("DATA USER", sistem)
+        self.assertIn(f"id={self.pertemuan1.pk} jt={self.jadwal.pk}", sistem)
+        self.assertIn(f"kelas={self.kelas.kode}", sistem)            # mata kuliah yang diampu
+        self.assertEqual(len(klien.terkirim), 1)                      # cukup satu kali panggil AI
+
+    def test_token_dicatat_dan_hasil_alat_dipadatkan(self):
+        klien = KlienPalsu([{**panggil("jadwal_saya", tanggal_dari=str(self.besok)), "_token": 300},
+                            {"content": "Ada.", "_token": 120}])
+        p = AsistenService(klien).kirim(self.mhs, "jadwalku?")
+        self.assertEqual(p.token, 420)
+        self.assertEqual(AsistenService.token_hari_ini(self.mhs), 420)
+        hasil = klien.terkirim[1][-1]["content"]
+        self.assertNotIn(": ", hasil)          # JSON tanpa spasi
+        self.assertNotIn("null", hasil)        # kolom kosong dibuang
+
     def test_alat_ubah_hanya_membuat_rencana_sampai_disetujui(self):
         arg = dict(ruangan="R101", tanggal=str(self.lusa), jam_mulai="13:00", jam_selesai="15:00",
                    keperluan="Kuliah tambahan", kelas=[self.kelas.kode])

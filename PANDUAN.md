@@ -20,6 +20,9 @@ sehingga bisa dibuka di HP, tablet, dan laptop, dan bisa di-*install* ke layar u
   menjalankan pratinjau impor, admin tinggal menekan *Setujui*.
 - Penyedia AI bisa diganti lewat `.env` (default **Gemini Flash gratis**). Ada **kuota pesan per user per hari**.
 - **API untuk Flutter**: `/api/v1/asisten/`, `/api/v1/asisten/rencana/<id>/setujui/`, `/api/v1/notifikasi/`.
+- **AI lebih cepat dan hemat token:** jadwal user (sampai akhir pekan depan), mata kuliah yang diampu, libur, dan daftar
+  ruangan langsung ditempel ringkas ke instruksi AI (`apps/asisten/konteks.py`). Pertanyaan jadwal biasa cukup **1 kali**
+  panggil AI. Tabel booking diberi **index B-tree** tambahan. Detail kuota (klik lingkaran) sekarang menampilkan **token hari ini**.
 - Penjelasan lengkap cara kerjanya ada di **bagian 16**.
 
 ### Yang baru di v2
@@ -95,7 +98,7 @@ jadwalin/
 │   ├── booking/              Ruangan, Slot Konsultasi, Booking, Jadwal Tetap, BookingService (aturan bisnis), tes
 │   ├── master/               Kelola data master: cari, filter, CRUD, aksi massal, impor/ekspor CSV
 │   ├── api/                  REST API untuk aplikasi native (termasuk chat AI untuk Flutter)
-│   ├── asisten/              Asisten AI: alat untuk AI, alur percakapan, rencana Setujui, baca file
+│   ├── asisten/              Asisten AI: alat untuk AI, alur percakapan, konteks ringkas per user, rencana Setujui, baca file
 │   └── core/                 dashboard kalender, komponen grid jam, menu, keamanan, data awal
 ├── templates/                halaman HTML
 ├── static/                   CSS, JavaScript, ikon, logo, service worker PWA
@@ -342,15 +345,15 @@ Kirim header `Authorization: Token <token>`. Error bentrok dibalas 409 dengan `b
 ```bat
 python manage.py test apps
 ```
-56 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
+58 tes otomatis. `apps/booking/tests.py` (31 tes): polymorphism role, bentrok & antrean, batas 4 jam, jadwal tetap
 (libur, all-or-nothing, persetujuan, H-1), libur membatalkan pertemuan, konsultasi (kode akses, kuota),
 impor CSV (tambah/ubah/hapus, rollback, pratinjau, password awal), hak akses halaman, wajib ganti password,
 header keamanan, form web, API, serta fitur v2 (lupa password, lewati ganti password, minimal 6 karakter, mode profesional khusus admin).
-`apps/asisten/tests.py` (25 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
+`apps/asisten/tests.py` (27 tes): mesin penjadwal (jadwal dosen, kelas, dan pribadi mahasiswa ikut dicek, hari dilarang,
 peringatan kapasitas, susun slot konsultasi), pindah satu pertemuan / permanen / kuliah gabungan, notifikasi, hak akses
 pindah jadwal, alur AI memakai **KlienPalsu** (tanpa internet): tanya jadwal, rencana baru jalan setelah disetujui,
 mode langsung, rencana bentrok ditolak, AI tidak bisa melebihi hak user, kuota harian, impor data oleh admin,
-API asisten & notifikasi, membaca file Excel, dan format permintaan ke Gemini (key `AQ.`, thought signature), proses di latar (gagal tidak memotong kuota, satu pesan satu waktu, pesan macet), dan token formulir kedaluwarsa.
+API asisten & notifikasi, membaca file Excel, dan format permintaan ke Gemini (key `AQ.`, thought signature), proses di latar (gagal tidak memotong kuota, satu pesan satu waktu, pesan macet), token formulir kedaluwarsa, konteks ringkas di instruksi AI, serta pencatatan token.
 
 ## 14. Online-kan (deploy)
 
@@ -448,6 +451,36 @@ Saat user menekan kirim, `AsistenService.kirim_latar()` menyimpan pesan dengan s
 menu atau menutup HP; jawabannya tetap tersimpan. Pesan yang gagal ditandai **GAGAL** (ada tombol *Kirim ulang*) dan
 tidak memotong kuota. Pesan yang macet lebih dari 5 menit (misalnya server dimatikan) otomatis ditandai gagal.
 Lingkaran di kanan atas menunjukkan sisa kuota; klik untuk detail.
+
+### 16.3b Konteks ringkas dan index B-tree (hemat token)
+Setiap kali AI memanggil alat, seluruh percakapan dikirim ulang ke server AI. Jadi yang mahal bukan "mencari data"
+(database sudah cepat), tapi **jumlah bolak-balik**. Karena itu `konteks.ringkas(user)` menempelkan data yang paling sering
+ditanya langsung ke instruksi, satu baris per data:
+```
+Mata kuliah yang diampu:
+Algoritma dan Pemrograman (mk=1, 3 sks) | 1 PTI - A (kelas=PTI-2026-A, 10 mhs)
+Jadwal Ayu Anggreni 11/12-20/12:
+Sen 14/12 07:30-10:20 Algoritma dan Pemrograman | 1 PTI - A | A201 | id=1077 jt=e224...
+Libur 30 hari ke depan: 25/12 Hari Raya Natal; 01/01 Tahun Baru 2027
+Ruangan aktif (nama[id] kapasitas): A101[1] 35, A102[2] 45, ...
+```
+AI langsung tahu id pertemuan (`id=`) dan id jadwal tetap (`jt=`) tanpa memanggil `jadwal_saya`. Hasil alat juga dipadatkan
+(`_padat()` membuang kolom kosong, JSON tanpa spasi).
+
+Data itu diambil dengan query yang memakai **index** database. Index adalah struktur **B-tree**: data disimpan terurut
+seperti daftar isi buku, jadi query "booking tanggal 14/12" atau "booking kelas PTI-2026-A" langsung melompat ke barisnya
+tanpa membaca seluruh tabel. Index ada di `Booking.Meta.indexes` (`idx_cek_bentrok`, `idx_booking_tanggal`,
+`idx_booking_pemakai`, `idx_booking_mk`).
+
+Hasil pengukuran dengan Gemini 3.5 Flash-Lite (sebelum → sesudah):
+
+| Pertanyaan | Panggilan AI | Token |
+|---|---|---|
+| Dosen: "jadwalku minggu depan" | 2 → 1 | 5.164 → 3.164 (−39%) |
+| Dosen: cari pengganti kuliah, jangan lewat jam 6 sore | 3 → 2 | 8.549 → 7.764 (−9%) |
+| Mahasiswa: "libur bulan ini dan jadwal kelasku lusa" | 2 → 1 | 3.562 → 2.718 (−24%) |
+
+Token setiap jawaban disimpan di `PesanAI.token`, totalnya tampil di detail kuota.
 
 ### 16.3 Alur satu pesan
 ```

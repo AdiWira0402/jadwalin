@@ -38,7 +38,7 @@ def chat(request):
         "contoh": contoh_pertanyaan(request.user), "mode_langsung": request.user.mode_ai == ModeAI.LANGSUNG,
         "kuota": {"terpakai": terpakai, "total": total, "sisa": max(0, total - terpakai),
                   "persen": min(100, round(terpakai * 100 / total)) if total else 100,
-                  "model": settings.AI_MODEL},
+                  "model": settings.AI_MODEL, "token": AsistenService.token_hari_ini(request.user)},
     })
 
 

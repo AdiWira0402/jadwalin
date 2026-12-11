@@ -228,7 +228,14 @@ class Booking(models.Model):
 
     class Meta:
         ordering = ["-tanggal", "-jam_mulai"]
-        indexes = [models.Index(fields=["resource", "tanggal", "status"], name="idx_cek_bentrok")]
+        # Index = struktur B-tree di database. Query "jadwal tanggal X" atau "jadwal kelas Y"
+        # langsung melompat ke barisnya tanpa membaca seluruh tabel.
+        indexes = [
+            models.Index(fields=["resource", "tanggal", "status"], name="idx_cek_bentrok"),
+            models.Index(fields=["tanggal", "jam_mulai"], name="idx_booking_tanggal"),
+            models.Index(fields=["pemakai_tipe", "pemakai", "tanggal"], name="idx_booking_pemakai"),
+            models.Index(fields=["mata_kuliah", "tanggal"], name="idx_booking_mk"),
+        ]
 
     def __str__(self):
         return f"{self.resource} {self.tanggal} {self.jam_mulai:%H.%M}-{self.jam_selesai:%H.%M}"

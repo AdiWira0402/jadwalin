@@ -162,7 +162,9 @@ class KlienGemini(KlienAI):
                 raise
             # Model yang berhasil dipakai terus untuk sisa percakapan ini (data thoughtSignature terikat ke model).
             self.daftar_model = [model]
-            return self.dari_gemini(data)
+            hasil = self.dari_gemini(data)
+            hasil["_token"] = (data.get("usageMetadata") or {}).get("totalTokenCount", 0)
+            return hasil
 
 
 class KlienOpenAI(KlienAI):
@@ -179,7 +181,9 @@ class KlienOpenAI(KlienAI):
             badan["tools"] = alat
         data = _kirim_json(self.url, badan, {"Authorization": f"Bearer {self.api_key}"}, self.timeout)
         try:
-            return data["choices"][0]["message"]
+            hasil = dict(data["choices"][0]["message"])
+            hasil["_token"] = (data.get("usage") or {}).get("total_tokens", 0)
+            return hasil
         except (KeyError, IndexError) as e:
             raise AIError("Balasan AI tidak dikenali.") from e
 

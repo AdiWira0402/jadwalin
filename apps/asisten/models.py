@@ -29,6 +29,7 @@ class PesanAI(models.Model):
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.SELESAI, db_index=True,
                               help_text="Untuk pesan user: PROSES = AI sedang mengerjakan di latar")
     galat = models.CharField(max_length=300, blank=True)
+    token = models.PositiveIntegerField(default=0, help_text="Untuk pesan AI: total token yang dipakai menjawab")
     dibuat_pada = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
