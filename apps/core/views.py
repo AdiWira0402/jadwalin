@@ -88,4 +88,7 @@ def sehat(request):
 
 def unduh(request):
     """Halaman publik untuk mengunduh APK Android terbaru."""
-    return render(request, "core/unduh.html", {"apk_url": settings.APK_URL, "apk_versi": settings.APK_VERSI})
+    from .rilis import info_apk
+
+    apk = info_apk()
+    return render(request, "core/unduh.html", {"apk_url": apk["url"], "apk_versi": apk["versi"]})

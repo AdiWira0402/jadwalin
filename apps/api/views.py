@@ -179,7 +179,7 @@ def _rencana_json(r):
 
 def _pesan_json(p):
     return {"id": p.pk, "peran": p.peran, "isi": p.isi, "lampiran": p.lampiran, "waktu": p.dibuat_pada,
-            "rencana": [_rencana_json(r) for r in p.rencana.all()]}
+            "status": p.status, "galat": p.galat, "rencana": [_rencana_json(r) for r in p.rencana.all()]}
 
 
 @api_view(["GET", "POST"])
@@ -200,7 +200,10 @@ def asisten(request):
         return Response({"balasan": _pesan_json(p), "sisa_kuota": AsistenService.sisa_kuota(request.user)})
     riwayat = list(PesanAI.objects.filter(user=request.user).prefetch_related("rencana")
                    .order_by("-dibuat_pada", "-id")[:40])[::-1]
+    from apps.asisten.views import contoh_pertanyaan
+
     return Response({"aktif": llm.ai_aktif(), "mode": request.user.mode_ai,
+                     "contoh": contoh_pertanyaan(request.user),
                      "sisa_kuota": AsistenService.sisa_kuota(request.user),
                      "pesan": [_pesan_json(p) for p in riwayat]})
 
@@ -250,7 +253,10 @@ def _tanggal(teks, default):
 @permission_classes([permissions.AllowAny])
 def versi(request):
     """Dipakai aplikasi untuk cek update. Tidak perlu login."""
-    return Response({"server": settings.APP_VERSION, "apk_versi": settings.APK_VERSI, "apk_url": settings.APK_URL,
+    from apps.core.rilis import info_apk
+
+    apk = info_apk()
+    return Response({"server": settings.APP_VERSION, "apk_versi": apk["versi"], "apk_url": apk["url"],
                      "push": push.aktif()})
 
 

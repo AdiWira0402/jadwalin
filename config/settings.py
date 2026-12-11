@@ -244,3 +244,5 @@ FCM_KREDENSIAL = os.getenv("FCM_KREDENSIAL", "")
 # Link unduh APK terbaru (GitHub Releases). Tampil di halaman /unduh/ dan dipakai cek update aplikasi.
 APK_URL = os.getenv("APK_URL", "")
 APK_VERSI = os.getenv("APK_VERSI", "1.0.0")
+# Kalau diisi (pemilik/nama-repo), versi & link APK diambil otomatis dari GitHub Releases.
+APK_REPO = os.getenv("APK_REPO", "")

@@ -33,5 +33,7 @@ services:
         value: "30"
       - key: TIME_ZONE
         value: Asia/Makassar
+      - key: APK_REPO
+        sync: false          # pemilik/nama-repo GitHub, untuk link unduh APK otomatis
       - key: FCM_KREDENSIAL
         sync: false          # isi JSON service account Firebase (untuk push notification)

@@ -1,0 +1,33 @@
+"""
+Info APK terbaru dari GitHub Releases, supaya halaman /unduh/ dan cek update di aplikasi
+otomatis mengikuti rilis baru tanpa mengubah pengaturan server.
+
+APK_REPO=pemilik/nama-repo  -> baca https://api.github.com/repos/<repo>/releases/latest (disimpan 30 menit)
+Kalau APK_REPO kosong atau GitHub tidak bisa dihubungi, pakai APK_URL dan APK_VERSI dari .env.
+"""
+import json
+import urllib.request
+
+from django.conf import settings
+from django.core.cache import cache
+
+
+def info_apk():
+    hasil = {"versi": settings.APK_VERSI, "url": settings.APK_URL}
+    repo = getattr(settings, "APK_REPO", "")
+    if not repo:
+        return hasil
+    simpan = cache.get("info_apk")
+    if simpan:
+        return simpan
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "jadwalin-server"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            data = json.load(r)
+        hasil = {"versi": data["tag_name"].lstrip("v"),
+                 "url": f"https://github.com/{repo}/releases/latest/download/jadwalin.apk"}
+        cache.set("info_apk", hasil, 30 * 60)
+    except Exception:  # noqa: BLE001 - GitHub tidak bisa dihubungi: pakai nilai dari .env
+        cache.set("info_apk", hasil, 5 * 60)
+    return hasil
