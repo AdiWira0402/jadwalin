@@ -10,7 +10,7 @@
 #   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD   kunci tanda tangan APK
 #   GOOGLE_SERVICES_JSON                                           isi google-services.json (push notification)
 # Variables:
-#   SERVER_URL   alamat server Django, misalnya https://jadwalin.onrender.com
+#   SERVER_URL   alamat server Django, misalnya https://jadwalin-production-ed122807.up.railway.app
 name: Build APK
 
 on:
@@ -81,7 +81,7 @@ jobs:
           flutter build apk --release
           --build-name=${{ steps.versi.outputs.nama }}
           --build-number=${{ github.run_number }}
-          --dart-define=SERVER_URL=${{ vars.SERVER_URL || 'https://jadwalin.onrender.com' }}
+          --dart-define=SERVER_URL=${{ vars.SERVER_URL || 'https://jadwalin-production-ed122807.up.railway.app' }}
 
       - name: Ganti nama file
         run: |

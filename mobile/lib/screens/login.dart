@@ -47,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Alamat server'),
-        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'https://jadwalin.onrender.com')),
+        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'https://jadwalin-production-ed122807.up.railway.app')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, ''), child: const Text('Bawaan')),
           FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('Simpan')),
