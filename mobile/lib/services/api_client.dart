@@ -16,8 +16,9 @@ class ApiException implements Exception {
   final String pesan;
   final int? kode;
   final bool bisaAntre; // booking penuh tapi boleh masuk antrean (HTTP 409)
+  final Map<String, dynamic>? data; // isi lengkap balasan error (misalnya galat per field)
 
-  ApiException(this.pesan, {this.kode, this.bisaAntre = false});
+  ApiException(this.pesan, {this.kode, this.bisaAntre = false, this.data});
 
   bool get belumLogin => kode == 401;
 
@@ -66,7 +67,7 @@ class ApiClient {
     }
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
     throw ApiException(_pesanError(r.statusCode, data), kode: r.statusCode,
-        bisaAntre: data is Map && data['bisa_antre'] == true);
+        bisaAntre: data is Map && data['bisa_antre'] == true, data: data is Map ? Map<String, dynamic>.from(data) : null);
   }
 
   String _pesanError(int kode, dynamic data) {
@@ -87,6 +88,8 @@ class ApiClient {
 
   Future<dynamic> get(String path, [Map<String, String>? query]) =>
       _kirim(() => _http.get(_url(path, query), headers: _header));
+
+  Future<dynamic> hapus(String path) => _kirim(() => _http.delete(_url(path), headers: _header));
 
   Future<dynamic> post(String path, [Map<String, dynamic>? body]) => _kirim(() => _http.post(_url(path),
       headers: {..._header, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {})));
@@ -210,11 +213,13 @@ class ApiClient {
   }
 
   /// Kirim pesan; AI bekerja di latar server. Pantau dengan [statusAsisten].
-  Future<void> kirimAsisten(String pesan, {File? berkas}) async {
+  Future<void> kirimAsisten(String pesan, {List<File> berkas = const []}) async {
     final req = http.MultipartRequest('POST', _url('asisten/kirim/'))
       ..headers.addAll(_header)
       ..fields['pesan'] = pesan;
-    if (berkas != null) req.files.add(await http.MultipartFile.fromPath('berkas', berkas.path));
+    for (final f in berkas) {
+      req.files.add(await http.MultipartFile.fromPath('berkas', f.path));
+    }
     await _kirim(() async => http.Response.fromStream(await _http.send(req)));
   }
 
@@ -244,4 +249,21 @@ class ApiClient {
 
   Future<void> prosesPengajuan(String id, bool setujui, {String alasan = ''}) =>
       post('admin/pengajuan/$id/${setujui ? 'setujui' : 'tolak'}/', {'alasan': alasan});
+
+  // ------------------------------------------------------------------
+  // Data master (admin)
+  // ------------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> masterEntitas() async =>
+      [for (final e in await get('admin/master/')) Map<String, dynamic>.from(e)];
+
+  Future<Map<String, dynamic>> masterDaftar(String slug, {String q = '', int halaman = 1}) async =>
+      Map<String, dynamic>.from(await get('admin/master/$slug/', {'q': q, 'halaman': '$halaman'}));
+
+  Future<Map<String, dynamic>> masterForm(String slug, int? id) async =>
+      Map<String, dynamic>.from(await get(id == null ? 'admin/master/$slug/baru/' : 'admin/master/$slug/$id/'));
+
+  Future<String> masterSimpan(String slug, int? id, Map<String, dynamic> data) async =>
+      (await post(id == null ? 'admin/master/$slug/baru/' : 'admin/master/$slug/$id/', data))['pesan'];
+
+  Future<String> masterHapus(String slug, int id) async => (await hapus('admin/master/$slug/$id/'))['pesan'];
 }

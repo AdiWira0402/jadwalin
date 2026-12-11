@@ -8,6 +8,7 @@ import '../services/sesi.dart';
 import '../tema.dart';
 import '../widgets/umum.dart';
 import 'beranda.dart';
+import 'master.dart';
 
 /// Ringkasan untuk admin: angka penting hari ini + grafik booking 7 hari.
 class RingkasanAdminScreen extends StatelessWidget {
@@ -59,11 +60,20 @@ class RingkasanAdminScreen extends StatelessWidget {
                       mode: LaunchMode.externalApplication),
                 ),
               ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.storage_outlined, color: Warna.biru),
+                title: const Text('Data master'),
+                subtitle: const Text('Lihat, cari, tambah, ubah data. Impor lewat Asisten AI.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MasterScreen())),
+              ),
+            ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => launchUrl(Uri.parse('${sesi.api.server}/'), mode: LaunchMode.externalApplication),
               icon: const Icon(Icons.open_in_browser),
-              label: const Text('Buka versi web (data master, impor CSV)'),
+              label: const Text('Buka versi web (impor CSV, riwayat impor)'),
             ),
           ]),
         ),

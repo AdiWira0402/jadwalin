@@ -17,7 +17,9 @@ import 'beranda.dart';
 
 /// Chat dengan asisten AI. AI bekerja di server (latar), aplikasi mengecek status tiap 2 detik.
 class AsistenScreen extends StatefulWidget {
-  const AsistenScreen({super.key});
+  /// Teks awal di kotak ketik (misalnya dari menu "Impor lewat AI" di Data Master).
+  final String? teksAwal;
+  const AsistenScreen({super.key, this.teksAwal});
 
   @override
   State<AsistenScreen> createState() => _AsistenScreenState();
@@ -38,7 +40,7 @@ class _AsistenScreenState extends State<AsistenScreen> {
   DateTime? _mulai;
   Timer? _timerDetik;
   Timer? _timerCek;
-  File? _berkas;
+  final List<File> _berkas = [];   // boleh beberapa file sekaligus (maks 5)
   bool _mengirim = false;
 
   ApiClient get _api => context.read<Sesi>().api;
@@ -46,6 +48,7 @@ class _AsistenScreenState extends State<AsistenScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.teksAwal != null) _ketik.text = widget.teksAwal!;
     _muat();
   }
 
@@ -114,13 +117,13 @@ class _AsistenScreenState extends State<AsistenScreen> {
 
   Future<void> _kirim([String? teks]) async {
     final isi = (teks ?? _ketik.text).trim();
-    if ((isi.isEmpty && _berkas == null) || _proses || _mengirim) return;
+    if ((isi.isEmpty && _berkas.isEmpty) || _proses || _mengirim) return;
     setState(() => _mengirim = true);
     try {
       await _api.kirimAsisten(isi, berkas: _berkas);
       _ketik.clear();
       setState(() {
-        _berkas = null;
+        _berkas.clear();
         // tampilkan pesan user langsung, tanpa menunggu server
         _pesan = [..._pesan, PesanAI(id: -1, dariUser: true, isi: isi.isEmpty ? '(file)' : isi, lampiran: '',
             waktu: DateTime.now(), status: 'PROSES', galat: '', rencana: [])];
@@ -135,15 +138,25 @@ class _AsistenScreenState extends State<AsistenScreen> {
   }
 
   Future<void> _pilihBerkas() async {
-    final hasil = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'csv', 'pdf', 'docx', 'txt']);
-    final path = hasil.isEmpty ? null : hasil.first.path;
-    if (path == null) return;
-    final f = File(path);
-    if (await f.length() > 5 * 1024 * 1024) {
-      if (mounted) tampilkanPesan(context, 'File maksimal 5 MB.', galat: true);
-      return;
+    final admin = context.read<Sesi>().pengguna?.role == 'ADMIN';
+    final hasil = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'csv', 'pdf', 'docx', 'txt', if (admin) ...['jpg', 'jpeg', 'png', 'webp']]);
+    final baru = <File>[];
+    for (final h in hasil) {
+      if (h.path == null) continue;
+      final f = File(h.path!);
+      if (await f.length() > 5 * 1024 * 1024) {
+        if (mounted) tampilkanPesan(context, '${h.name}: file maksimal 5 MB.', galat: true);
+        continue;
+      }
+      baru.add(f);
     }
-    setState(() => _berkas = f);
+    if (baru.isEmpty) return;
+    setState(() {
+      _berkas.addAll(baru);
+      if (_berkas.length > 5) _berkas.removeRange(0, _berkas.length - 5);
+    });
   }
 
   Future<void> _rencana(RencanaAI r, bool setujui) async {
@@ -375,7 +388,7 @@ class _AsistenScreenState extends State<AsistenScreen> {
           boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))],
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (_berkas != null)
+          for (final berkas in _berkas)
             Container(
               margin: const EdgeInsets.fromLTRB(2, 2, 2, 4),
               padding: const EdgeInsets.all(8),
@@ -388,10 +401,10 @@ class _AsistenScreenState extends State<AsistenScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(_berkas!.path.split(Platform.pathSeparator).last,
+                  child: Text(berkas.path.split(Platform.pathSeparator).last,
                       overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                 ),
-                IconButton(onPressed: () => setState(() => _berkas = null), icon: const Icon(Icons.close, size: 20)),
+                IconButton(onPressed: () => setState(() => _berkas.remove(berkas)), icon: const Icon(Icons.close, size: 20)),
               ]),
             ),
           TextField(

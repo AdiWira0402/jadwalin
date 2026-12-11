@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.authtoken.views import obtain_auth_token
 
-from . import views
+from . import master, views
 
 app_name = "api"
 urlpatterns = [
@@ -32,6 +32,10 @@ urlpatterns = [
     path("asisten/mode/", views.asisten_mode, name="asisten_mode"),
     path("asisten/hapus/", views.asisten_hapus, name="asisten_hapus"),
     path("admin/ringkasan/", views.admin_ringkasan, name="admin_ringkasan"),
+    path("admin/master/", master.daftar_entitas, name="master_entitas"),
+    path("admin/master/<slug:slug>/", master.daftar, name="master_daftar"),
+    path("admin/master/<slug:slug>/baru/", master.ubah, name="master_baru"),
+    path("admin/master/<slug:slug>/<int:pk>/", master.ubah, name="master_ubah"),
     path("admin/pengajuan/", views.admin_pengajuan, name="admin_pengajuan"),
     path("admin/pengajuan/<uuid:pk>/<str:aksi>/", views.admin_proses, name="admin_proses"),
 ]

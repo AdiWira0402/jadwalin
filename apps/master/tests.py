@@ -156,3 +156,27 @@ class BookingKelasBertingkatTes(DasarTes):
         self.assertContains(resp, "minimal satu kelas")
         self._kirim(pilihan_kelas="LAIN", kelas_lain=self.kelas_lain.pk, jam_mulai="16:00", jam_selesai="17:00")
         self.assertEqual(Booking.objects.get(jam_mulai="16:00").pemakai, self.kelas_lain.kode)
+
+
+class ApiMasterTes(DasarTes):
+    def test_daftar_cari_tambah_ubah_hapus(self):
+        from rest_framework.authtoken.models import Token
+
+        h = {"HTTP_AUTHORIZATION": "Token " + Token.objects.create(user=self.admin).key}
+        self.assertEqual(self.client.get("/api/v1/admin/master/", **h).status_code, 200)
+        d = self.client.get("/api/v1/admin/master/ruangan/", {"q": "R10"}, **h).json()
+        self.assertEqual(d["total"], 1)
+        f = self.client.get("/api/v1/admin/master/ruangan/baru/", **h).json()
+        self.assertIn("kapasitas", [x["nama"] for x in f["field"]])
+        r = self.client.post("/api/v1/admin/master/ruangan/baru/", {"nama": "R777", "gedung": "Z", "kapasitas": 9,
+                                                                    "aktif": True}, content_type="application/json", **h)
+        self.assertEqual(r.status_code, 200, r.content)
+        pk = r.json()["id"]
+        r = self.client.post(f"/api/v1/admin/master/ruangan/{pk}/", {"nama": "R777", "gedung": "Z", "kapasitas": "x"},
+                             content_type="application/json", **h)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.delete(f"/api/v1/admin/master/ruangan/{pk}/", **h).status_code, 200)
+        f = self.client.get(f"/api/v1/admin/master/users/{self.mhs.pk}/", **h).json()
+        self.assertIn("password_baru", [x["nama"] for x in f["field"]])
+        hk = {"HTTP_AUTHORIZATION": "Token " + Token.objects.create(user=self.korti).key}
+        self.assertEqual(self.client.get("/api/v1/admin/master/", **hk).status_code, 403)

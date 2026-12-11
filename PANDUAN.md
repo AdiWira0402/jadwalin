@@ -254,7 +254,9 @@ Tombol **Impor paket** menerima banyak CSV sekaligus atau satu file `.zip`.
 - Karena memakai kunci alami, file dari laptop/database lain tetap cocok walaupun id otomatisnya berbeda.
 
 **Alur aman:** unggah → **pratinjau** (berapa baru/diubah/dihapus, plus daftar error per baris) → tekan **Simpan**.
-Semua file diproses dalam **1 transaksi**: satu baris salah, tidak ada yang tersimpan.
+Semua file diproses dalam **1 transaksi** dan selalu dengan urutan aman (kelas dulu, baru users, dst.).
+Sejak v1.1 (lihat bagian 18): nama file bebas, boleh Excel, baris yang valid bisa disimpan walau ada yang salah,
+dan setiap impor bisa dibatalkan.
 Pemisah boleh koma atau titik koma (Excel Indonesia). Ekspor diberi perlindungan *CSV injection* untuk Excel.
 
 **Aksi massal di tabel:** centang beberapa baris → pilih aksi → Jalankan. Users: hapus, aktifkan, nonaktifkan,
@@ -635,3 +637,63 @@ Uji coba aplikasi dengan server lokal (Laragon/Tailscale): di layar login **ketu
 `GET riwayat/?halaman=`, `POST jadwal-tetap/`, `POST asisten/kirim/` (AI di latar), `GET asisten/status/`,
 `POST asisten/mode/`, `POST asisten/hapus/`, admin: `GET admin/ringkasan/`, `GET admin/pengajuan/`,
 `POST admin/pengajuan/<id>/setujui|tolak/`. Semua di `apps/api/views.py`, dites di `apps/api/tests.py`.
+
+## 18. Versi 1.1 (impor lebih mudah, Cari Ruang dua tab, kalender HP)
+
+### 18.1 Impor data
+- **Nama file bebas.** Jenis data ditebak dari judul kolom (`apps/master/importer.py`, fungsi `kenali_format`):
+  nama persis (`users.csv`) → judul kolom (minimal 2 kolom cocok, `nim`/`nip` dikenal sebagai nomor induk) → potongan nama file.
+- **Excel (.xlsx)**: setiap sheet dibaca sebagai satu tabel. Boleh pilih banyak file sekaligus atau satu `.zip`.
+- **Urutan otomatis**: file diproses mengikuti `SEMUA_FORMAT` (fakultas → prodi → kelas → users → ...), jadi
+  `users.csv` yang memakai kelas baru boleh diunggah bersama `kelas.csv` dalam urutan apa pun.
+- **Kolom wajib users minimal**: `nama` + `nomor_induk` (atau `nim`/`nip`) + `role`. Username kosong = nomor induk;
+  role kosong tetapi kelas terisi = MAHASISWA.
+- **Impor longgar**: pratinjau menampilkan baris valid dan baris error, masing-masing dengan **alasan + saran**
+  (`saran_perbaikan` di `csv_formats.py`). Tombol **"Simpan N perubahan yang valid saja"** menyimpan yang benar;
+  `baris_gagal.csv` bisa diunduh, diperbaiki di Excel, lalu diunggah lagi.
+- **Contoh file** per jenis data: tombol "Contoh file" di halaman impor (`/master/template/<nama>.csv`).
+- **Riwayat impor + batalkan** (`RiwayatImpor` di `apps/master/models.py`): setiap impor mencatat data yang
+  ditambah/diubah. "Batalkan impor" menghapus data baru (atau menonaktifkan kalau sudah dipakai) dan
+  mengembalikan nilai lama. Data yang dihapus lewat `aksi=HAPUS` tidak bisa dikembalikan.
+- **Data mentah** (PDF, foto, teks bebas) → Asisten AI. AI merapikan jadi CSV, sistem membuat pratinjau, admin menyetujui.
+
+### 18.2 Asisten AI
+- Boleh **beberapa file sekaligus** (maks 5, masing-masing 5 MB): Excel, CSV, PDF, Word, teks.
+- **Foto/screenshot** (.jpg/.png/.webp) dan **PDF hasil scan** khusus admin: disalin jadi teks oleh Gemini
+  (`llm.transkripsi_file`), lalu diproses seperti file biasa. Ini satu panggilan AI tambahan per foto.
+- `ajukan_impor` menerima beberapa file dalam satu rencana; kalau ada baris error, AI menjelaskan dan bertanya
+  "perbaiki dulu atau simpan yang valid saja?".
+- **Tanya balik**: kalau ruangan/tanggal/kelas kurang jelas ("aula" padahal ada 3 aula), AI bertanya dan memberi pilihan bernomor.
+
+### 18.3 Login
+Kolom login menerima **username atau NIM/NIP** (`apps/akun/backends.py`). Username tetap unik dan diatur admin
+(mahasiswa = NIM, dosen = alias pendek). NIM/NIP hanya dipakai kalau tepat satu akun yang memilikinya.
+User tidak bisa mengganti username sendiri.
+
+### 18.4 Cari Ruang (web + Android)
+- **Pilih Waktu**: sudah tahu jamnya → daftar ruangan kosong (seperti sebelumnya).
+- **Pilih Ruangan**: sudah tahu ruangan/gedungnya → daftar **kapan kosong** dalam rentang tanggal (maks 31 hari),
+  minimal durasi tertentu, bisa diurutkan: paling cepat, kosong paling lama, per ruangan.
+  Logikanya di `BookingService.waktu_kosong_ruangan` (celah di antara booking, dalam jam operasional, melewati hari libur).
+  API: `GET /api/v1/waktu-kosong/?ruangan=|gedung=&dari=&sampai=&durasi=&urut=`.
+
+### 18.5 Booking untuk kelas
+Pilihan kelas bertingkat: **Kelasku** (kelas sendiri / kelas yang diampu) → **Kelas gabungan** (kelas utama +
+centang kelas lain yang ikut) → **Kelas lain...** (daftar semua kelas baru muncul setelah opsi ini dipilih).
+Hak booking tidak berubah. Kelas gabungan juga berlaku untuk jadwal tetap mingguan. API: `GET /api/v1/kelas/`,
+field `kelas_tambahan` di `POST booking/` dan `POST jadwal-tetap/`.
+
+### 18.6 Aplikasi Android
+- **Jadwal**: ikon 📅 membuka kalender satu bulan; tanggal yang ada jadwalnya diberi titik berwarna,
+  ketuk tanggal untuk melihat jadwalnya, "Buka minggu ini" memindahkan daftar mingguan.
+- **Admin → Data master**: ringkasan jumlah per jenis data → lihat detail (cari, gulir), tambah, ubah, hapus.
+  Form-nya dikirim server dari form Django yang sama dengan web (`apps/api/master.py`), jadi tidak ada field yang
+  hilang. Impor dari HP lewat Asisten AI (kirim Excel/PDF/foto). API: `GET admin/master/`, `GET admin/master/<jenis>/?q=&halaman=`,
+  `GET|POST admin/master/<jenis>/baru/`, `GET|POST|DELETE admin/master/<jenis>/<id>/`.
+- Asisten di HP bisa melampirkan beberapa file (admin juga foto).
+
+### 18.7 Tes
+`apps/master/tests.py` menguji: pengenalan jenis file, urutan otomatis, simpan yang valid + batalkan impor,
+halaman impor + unduh baris gagal, Excel, alat AI banyak file, login NIM/NIP, Cari Ruang tab Pilih Ruangan,
+booking kelas gabungan/kelas lain, dan API data master.
+
