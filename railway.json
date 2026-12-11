@@ -5,8 +5,7 @@
     "buildCommand": "python manage.py collectstatic --noinput"
   },
   "deploy": {
-    "preDeployCommand": ["python manage.py migrate --noinput && python manage.py siapkan_data --jika-kosong --demo"],
-    "startCommand": "gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120",
+    "startCommand": "./start.sh",
     "healthcheckPath": "/sehat/",
     "healthcheckTimeout": 300,
     "restartPolicyType": "ON_FAILURE"

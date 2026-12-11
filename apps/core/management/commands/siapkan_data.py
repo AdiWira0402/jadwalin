@@ -39,6 +39,12 @@ class Command(BaseCommand):
         if o["jika_kosong"] and User.objects.exists():
             self.stdout.write("Database sudah berisi data, siapkan_data dilewati.")
             return
+        # Satu transaksi: kalau gagal di tengah jalan, tidak ada data setengah jadi (termasuk akun admin),
+        # jadi --jika-kosong akan mencoba lagi dari awal pada kesempatan berikutnya.
+        with transaction.atomic():
+            self._isi(o)
+
+    def _isi(self, o):
         folder = Path(o["folder"])
         if not folder.is_dir():
             raise CommandError(f"Folder {folder} tidak ada.")
@@ -47,7 +53,7 @@ class Command(BaseCommand):
         if not admin:
             admin = User.objects.create_superuser("admin", "", o["admin_password"], nama="Admin Fakultas",
                                                   nomor_induk="ADM-001", wajib_ganti_password=not o["demo"])
-            self.stdout.write(f"Akun admin dibuat: admin / {o['admin_password']}")
+            self.stdout.write("Akun admin dibuat (username: admin).")
         admin.sebagai_peran()
 
         if not Semester.aktif_sekarang():
