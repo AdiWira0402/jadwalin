@@ -559,7 +559,7 @@ GitHub Actions ──membuat APK──> GitHub Releases (link unduh tetap)
 ```
 
 ### 17.1 Akun yang dibutuhkan (semua gratis, tanpa kartu kredit)
-GitHub, Render (login pakai GitHub), Neon (database), Firebase (push notification), UptimeRobot (ping supaya server tidak tidur).
+GitHub, Render atau Railway (login pakai GitHub), Neon (database), Firebase (push notification), UptimeRobot (ping supaya server tidak tidur).
 
 ### 17.2 Database Neon
 1. neon.com → New project → nama `jadwalin`, region **Singapore**.
@@ -575,6 +575,18 @@ GitHub, Render (login pakai GitHub), Neon (database), Firebase (push notificatio
 6. UptimeRobot → New monitor HTTP(s) → `https://<alamat>/sehat/` setiap 10 menit. Server gratis Render tidur
    setelah 15 menit tanpa pengunjung; ping ini menjaganya tetap bangun. `/sehat/` tidak menyentuh database,
    jadi kuota Neon tetap hemat.
+
+### 17.3b Alternatif: server di Railway (kalau Render minta kartu kredit)
+Render kadang meminta kartu kredit untuk verifikasi. Railway paket Free tidak meminta kartu
+(kredit $5 per bulan, RAM 0,5 GB, cukup untuk Jadwalin).
+1. railway.com → login pakai GitHub → **New Project → Deploy from GitHub repo** → pilih repository.
+2. Railway membaca `railway.json`: build = collectstatic, sebelum start = migrate + isi data awal,
+   start = gunicorn, cek kesehatan = `/sehat/`. Versi Python diambil dari `.python-version`.
+3. Tab **Variables** → isi variabel yang sama seperti `render.yaml` (SECRET_KEY, DATABASE_URL, ADMIN_PASSWORD,
+   AI_API_KEY, AI_PENYEDIA, AI_MODEL, AI_MODEL_CADANGAN, AI_KUOTA_HARIAN, TIME_ZONE, DEBUG=false, APK_REPO).
+4. Tab **Settings → Networking → Generate Domain** → alamat jadi `https://<nama>.up.railway.app`.
+   `settings.py` otomatis mengizinkan alamat ini (variabel `RAILWAY_PUBLIC_DOMAIN`).
+5. Server tidur kalau lama tidak dipakai dan bangun lagi saat ada pengunjung (beberapa detik).
 
 ### 17.4 APK otomatis (GitHub Actions)
 File `.github/workflows/apk.yml`. Setiap ada tag versi, GitHub membuat APK dan menaruhnya di **Releases**:

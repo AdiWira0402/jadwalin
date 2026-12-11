@@ -37,6 +37,15 @@ RENDER_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
 if RENDER_HOST:
     ALLOWED_HOSTS.append(RENDER_HOST)
     CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
+# Di Railway, alamat https://<nama>.up.railway.app juga otomatis diizinkan.
+RAILWAY_HOST = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
+DI_RAILWAY = bool(os.getenv("RAILWAY_ENVIRONMENT_NAME"))
+if RAILWAY_HOST:
+    ALLOWED_HOSTS.append(RAILWAY_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RAILWAY_HOST}")
+if DI_RAILWAY:
+    # Pemeriksa kesehatan Railway memanggil /sehat/ dengan host ini.
+    ALLOWED_HOSTS.append("healthcheck.railway.app")
 
 # Versi aplikasi. Hanya ditampilkan di Profil > Tentang aplikasi.
 APP_NAME = "Jadwalin"
@@ -144,7 +153,7 @@ AXES_LOCKOUT_TEMPLATE = "akun/terkunci.html"
 AXES_ENABLED = env_bool("AXES_ENABLED", True)
 # Di hosting (Render), semua request lewat proxy. IP asli pengguna ada di header X-Forwarded-For,
 # kalau tidak dipakai semua orang dianggap satu IP dan bisa saling terkunci.
-if env_bool("DI_BELAKANG_PROXY", bool(RENDER_HOST)):
+if env_bool("DI_BELAKANG_PROXY", bool(RENDER_HOST) or DI_RAILWAY):
     AXES_IPWARE_PROXY_COUNT = 1
     AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
 
@@ -185,6 +194,8 @@ SECURE_REFERRER_POLICY = "same-origin"
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
+    # Pemeriksa kesehatan hosting memanggil lewat http biasa, jangan dialihkan ke https.
+    SECURE_REDIRECT_EXEMPT = [r"^sehat/$"]
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
