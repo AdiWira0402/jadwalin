@@ -49,6 +49,16 @@ class ImporV11Tes(DasarTes):
         with self.assertRaises(ValueError):
             batalkan_impor(riwayat, self.admin)
 
+    def test_batalkan_impor_yang_berisi_hapus(self):
+        # Dulu error 500: pk objek yang dihapus tercatat 'None' sehingga batalkan gagal.
+        Importer(self.admin, dry_run=False).jalankan({"r.csv": "nama,gedung,kapasitas\nR601,C,30\n"})
+        h = Importer(self.admin, dry_run=False).jalankan(
+            {"r.csv": "nama,gedung,kapasitas,aksi\nR601,C,30,HAPUS\nR602,C,30,\n"})
+        self.assertTrue(h.disimpan)
+        pesan = batalkan_impor(RiwayatImpor.objects.get(pk=h.riwayat_id), self.admin)
+        self.assertFalse(Ruangan.objects.filter(nama__in=["R601", "R602"]).exists())
+        self.assertTrue(any("tidak bisa dikembalikan" in p for p in pesan))
+
     def test_halaman_impor_pratinjau_simpan_valid_unduh_gagal(self):
         self.client.force_login(self.admin)
         url = reverse("master:impor", args=["paket"])

@@ -212,9 +212,11 @@ class Importer:
                 for fmt, hf, no, obj, row in reversed(antrean_hapus):
                     try:
                         sebelum = _simpan_nilai(obj)
+                        pk = obj.pk     # Django mengosongkan obj.pk setelah delete(), jadi simpan dulu
                         with transaction.atomic():
                             status = fmt.hapus(obj)
                         setattr(hf, status, getattr(hf, status) + 1)
+                        obj.pk = pk
                         self._catat(obj, "ubah" if status == "dinonaktifkan" else "hapus", sebelum)
                     except (ProtectedError, IntegrityError):
                         self._gagal(hasil, fmt, no, row, "Data masih dipakai data lain, tidak bisa dihapus.")
@@ -285,6 +287,8 @@ def batalkan_impor(riwayat, user):
     pesan = []
     with transaction.atomic():
         for p in reversed(riwayat.perubahan):
+            if p["a"] == "hapus" or p.get("pk") in (None, "None"):
+                continue    # data yang sudah dihapus tidak bisa dikembalikan (dilaporkan di bawah)
             model = django_apps.get_model(p["m"])
             obj = model.objects.filter(pk=p["pk"]).first()
             if obj is None:
