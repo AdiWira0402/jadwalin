@@ -34,6 +34,13 @@ class ApiMobileTes(DasarTes):
         self.assertEqual(self.client.get("/api/v1/admin/ringkasan/", **h).status_code, 403)
         ha = self.masuk("admin")
         self.assertEqual(self.client.get("/api/v1/admin/ringkasan/", **ha).json()["pengajuan_menunggu"], 1)
+        for jenis in ["booking", "ruangan", "antrean", "reset", "pengguna"]:
+            d = self.client.get(f"/api/v1/admin/ringkasan/{jenis}/", **ha)
+            self.assertEqual(d.status_code, 200, d.content)
+            self.assertIn("item", d.json())
+        self.assertTrue(any(i["ket"] != "0" for i in self.client.get("/api/v1/admin/ringkasan/pengguna/", **ha).json()["item"]))
+        self.assertEqual(self.client.get("/api/v1/admin/ringkasan/booking/", **h).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/jam-kuliah/", **h).status_code, 200)
         daftar = self.client.get("/api/v1/admin/pengajuan/", **ha).json()
         self.assertEqual(daftar[0]["jumlah_pertemuan"], 2)
         r = self.client.post(f"/api/v1/admin/pengajuan/{daftar[0]['id']}/setujui/", **ha)

@@ -11,6 +11,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Min, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
@@ -574,6 +575,66 @@ def admin_ringkasan(request):
                                               status__in=StatusBooking.menempati_slot()).count()}
             for i in range(7)],
     })
+
+
+@api_view(["GET"])
+@permission_classes(IZIN)
+def jam_kuliah(request):
+    """Daftar sesi kuliah (A, B, ...) untuk pilihan sesi opsional di Cari Ruang HP."""
+    from apps.akademik.models import JamKuliah
+
+    return Response([{"kode": j.kode, "jam_mulai": f"{j.jam_mulai:%H:%M}", "jam_selesai": f"{j.jam_selesai:%H:%M}"}
+                     for j in JamKuliah.objects.all()])
+
+
+@api_view(["GET"])
+@permission_classes(IZIN + [KhususAdmin])
+def admin_ringkasan_detail(request, jenis):
+    """Isi kartu ringkasan admin di HP (v1.2.4). Bentuknya umum supaya satu layar Flutter cukup:
+    {"judul", "item": [{"judul", "sub", "ket"}]}. jenis: booking (?tanggal=), ruangan, antrean, reset, pengguna."""
+    from apps.akun.models import PermintaanReset, Role, User
+
+    hari = waktu.hari_ini()
+    try:
+        tgl = waktu.parse_tanggal(request.query_params["tanggal"]) if request.query_params.get("tanggal") else hari
+    except (ValueError, IndexError):
+        return Response({"detail": "Format tanggal YYYY-MM-DD."}, status=400)
+    item = []
+    if jenis == "booking":
+        judul = f"Booking {waktu.tanggal_panjang(tgl)}"
+        for b in (Booking.objects.filter(tanggal=tgl, status__in=StatusBooking.menempati_slot())
+                  .select_related("resource", "user", "mata_kuliah").order_by("jam_mulai", "resource__nama")):
+            item.append({"judul": b.mata_kuliah.nama if b.mata_kuliah_id else b.keperluan,
+                         "sub": f"{b.jam_mulai:%H.%M}-{b.jam_selesai:%H.%M} · {b.resource.nama} · {b.pemakai_tampil or b.user.nama}",
+                         "ket": b.get_jenis_display()})
+    elif jenis == "ruangan":
+        judul = "Ruang terpakai hari ini"
+        per_ruang = {}
+        for b in (Booking.objects.filter(tanggal=hari, status__in=StatusBooking.menempati_slot())
+                  .select_related("resource", "mata_kuliah").order_by("resource__nama", "jam_mulai")):
+            per_ruang.setdefault(b.resource.nama, []).append(
+                f"{b.jam_mulai:%H.%M}-{b.jam_selesai:%H.%M} {b.mata_kuliah.nama if b.mata_kuliah_id else b.keperluan}")
+        item = [{"judul": nama, "sub": "\n".join(isi), "ket": f"{len(isi)}x"} for nama, isi in per_ruang.items()]
+    elif jenis == "antrean":
+        judul = "Antrean booking"
+        for b in (Booking.objects.filter(tanggal__gte=hari, status=StatusBooking.ANTRE)
+                  .select_related("resource", "user").order_by("tanggal", "jam_mulai", "dibuat_pada")):
+            item.append({"judul": b.keperluan,
+                         "sub": f"{waktu.tanggal_panjang(b.tanggal)} {b.jam_mulai:%H.%M}-{b.jam_selesai:%H.%M} · "
+                                f"{b.resource.nama} · {b.user.nama}", "ket": "Antre"})
+    elif jenis == "reset":
+        judul = "Permintaan reset password"
+        for r in PermintaanReset.objects.filter(status=PermintaanReset.Status.BARU):
+            item.append({"judul": f"{r.nama} ({r.username})",
+                         "sub": f"Kontak: {r.kontak}" + (f"\n{r.pesan}" if r.pesan else ""),
+                         "ket": waktu.tanggal_panjang(timezone.localtime(r.dibuat_pada).date())})
+    elif jenis == "pengguna":
+        judul = "Pengguna aktif"
+        jumlah = dict(User.objects.filter(is_active=True).values_list("role").annotate(n=Count("id")))
+        item = [{"judul": label, "sub": "", "ket": str(jumlah.get(kode, 0))} for kode, label in Role.choices]
+    else:
+        return Response({"detail": "Jenis tidak dikenal."}, status=404)
+    return Response({"judul": judul, "item": item})
 
 
 @api_view(["GET"])

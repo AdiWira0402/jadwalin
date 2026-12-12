@@ -44,10 +44,10 @@ def _data_sesi():
 def cari(request):
     """Cari Ruang: satu form. Jam mulai diisi = ruangan kosong di jam itu; kosong = semua waktu kosong."""
     data = request.GET if "tanggal" in request.GET else None
-    form = CariRuangForm(data, initial={"tanggal": waktu.hari_ini(), "durasi": 110,
+    form = CariRuangForm(data, initial={"tanggal": waktu.hari_ini(), "durasi": 120,
                                         "ruangan": request.GET.get("ruangan") or None})
     hasil = form.cari() if data and form.is_valid() else None
-    return render(request, "booking/cari.html", {"form": form, "hasil": hasil})
+    return render(request, "booking/cari.html", {"form": form, "hasil": hasil, "sesi": _data_sesi()})
 
 
 # ----------------------------------------------------------------------

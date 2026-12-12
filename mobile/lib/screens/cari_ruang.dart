@@ -26,8 +26,8 @@ class CariRuangScreen extends StatefulWidget {
 }
 
 class _CariRuangScreenState extends State<CariRuangScreen> {
-  static const _durasi = {30: '30 menit', 50: '1 sesi', 60: '1 jam', 90: '1,5 jam', 110: '2 sesi', 120: '2 jam',
-      170: '3 sesi', 180: '3 jam', 240: '4 jam'};
+  static const _durasi = {30: '30 menit', 60: '1 jam', 90: '1,5 jam', 120: '2 jam', 150: '2,5 jam', 180: '3 jam',
+      240: '4 jam'};
   static const _urut = {'awal': 'Tercepat', 'lama': 'Terlama', 'ruang': 'Ruangan'};
 
   late final Future<List<Ruangan>> _semuaRuangan =
@@ -35,7 +35,38 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
   DateTime _tanggal = DateTime.now();
   DateTime? _sampai;
   TimeOfDay? _jamMulai;
-  int _menit = 110;
+  int _menit = 120;
+  // Sesi opsional: sesi mulai mengisi jam mulai, sesi selesai menentukan durasi.
+  late final Future<List<Map<String, dynamic>>> _sesiKuliah =
+      context.read<Sesi>().api.jamKuliah().catchError((_) => <Map<String, dynamic>>[]);
+  String? _sesiMulai, _sesiSelesai;
+
+  static int _keMenit(String j) => int.parse(j.substring(0, 2)) * 60 + int.parse(j.substring(3, 5));
+
+  void _aturSesi(List<Map<String, dynamic>> semua, {String? mulai, String? selesai}) {
+    setState(() {
+      _sesiMulai = mulai;
+      _sesiSelesai = selesai;
+      if (mulai == null) {
+        _sesiSelesai = null;
+        return;
+      }
+      final a = semua.firstWhere((s) => s['kode'] == mulai);
+      var b = semua.firstWhere((s) => s['kode'] == (selesai ?? mulai), orElse: () => a);
+      if (_keMenit(b['jam_selesai']) <= _keMenit(a['jam_mulai'])) {
+        b = a;
+        _sesiSelesai = null;
+      }
+      _jamMulai = TimeOfDay(hour: _keMenit(a['jam_mulai']) ~/ 60, minute: _keMenit(a['jam_mulai']) % 60);
+      _menit = _keMenit(b['jam_selesai']) - _keMenit(a['jam_mulai']);
+    });
+  }
+
+  String _labelMenit(int m) {
+    if (_durasi.containsKey(m)) return _durasi[m]!;
+    final teks = '${m >= 60 ? '${m ~/ 60} jam ' : ''}${m % 60 > 0 ? '${m % 60} mnt' : ''}'.trim();
+    return _sesiMulai == null ? teks : 'Sesi $_sesiMulai${_sesiSelesai != null && _sesiSelesai != _sesiMulai ? '-$_sesiSelesai' : ''} ($teks)';
+  }
   String? _gedung;
   int? _ruangan;
   String _urutan = 'awal';
@@ -71,7 +102,12 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
   Future<void> _pilihJam() async {
     final t = await showTimePicker(context: context, initialTime: _jamMulai ?? const TimeOfDay(hour: 7, minute: 30),
         builder: (c, w) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: w!));
-    if (t != null) setState(() => _jamMulai = t);
+    if (t != null) {
+      setState(() {
+        _jamMulai = t;
+        _sesiMulai = _sesiSelesai = null;
+      });
+    }
   }
 
   void _kalenderRuangan(Ruangan r, DateTime awal) => showModalBottomSheet(
@@ -106,20 +142,70 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
                     label: 'Jam mulai',
                     nilai: _jamMulai == null ? 'Bebas' : _jam(_jamMulai!),
                     onTap: _pilihJam,
-                    hapus: _jamMulai == null ? null : () => setState(() => _jamMulai = null),
+                    hapus: _jamMulai == null ? null : () => setState(() {
+                      _jamMulai = null;
+                      _sesiMulai = _sesiSelesai = null;
+                    }),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: DropdownButtonFormField<int>(
+                    key: ValueKey('durasi-$_menit-$_sesiMulai-$_sesiSelesai'),
                     initialValue: _menit,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Durasi', prefixIcon: Icon(Icons.timelapse)),
-                    items: [for (final e in _durasi.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                    onChanged: (v) => setState(() => _menit = v ?? 110),
+                    items: [
+                      for (final m in {..._durasi.keys, _menit}.toList()..sort())
+                        DropdownMenuItem(value: m, child: Text(_labelMenit(m), overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _menit = v ?? 120;
+                      _sesiMulai = _sesiSelesai = null;   // durasi diubah manual: tidak lagi mengikuti sesi
+                    }),
                   ),
                 ),
               ]),
+              const SizedBox(height: 10),
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _sesiKuliah,
+                builder: (context, snap) {
+                  final semua = snap.data ?? const <Map<String, dynamic>>[];
+                  if (semua.isEmpty) return const SizedBox.shrink();
+                  DropdownMenuItem<String?> item(Map<String, dynamic> s) => DropdownMenuItem(
+                      value: s['kode'] as String, child: Text('${s['kode']}  ${s['jam_mulai']}', overflow: TextOverflow.ellipsis));
+                  return Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String?>(
+                        key: ValueKey('sesi-$_sesiMulai'),
+                        initialValue: _sesiMulai,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Sesi mulai', prefixIcon: Icon(Icons.first_page)),
+                        items: [const DropdownMenuItem(value: null, child: Text('Opsional')), for (final s in semua) item(s)],
+                        onChanged: (v) => _aturSesi(semua, mulai: v, selesai: _sesiSelesai),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<String?>(
+                        key: ValueKey('sesi-akhir-$_sesiMulai-$_sesiSelesai'),
+                        initialValue: _sesiSelesai,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Sesi selesai', prefixIcon: Icon(Icons.last_page)),
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('Opsional')),
+                          for (final s in semua)
+                            if (_sesiMulai == null || _keMenit(s['jam_selesai']) > _keMenit(
+                                semua.firstWhere((x) => x['kode'] == _sesiMulai)['jam_mulai']))
+                              DropdownMenuItem(value: s['kode'] as String,
+                                  child: Text('${s['kode']}  ${s['jam_selesai']}', overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: _sesiMulai == null ? null : (v) => _aturSesi(semua, mulai: _sesiMulai, selesai: v),
+                      ),
+                    ),
+                  ]);
+                },
+              ),
               Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(

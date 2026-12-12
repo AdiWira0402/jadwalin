@@ -137,6 +137,17 @@ void main() {
     expect(find.text('Ringkasan'), findsWidgets);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshot/05-admin-ringkasan.png'));
     await tester.runAsync(() async {
+      await tester.tap(find.text('Booking hari ini'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await Future.delayed(const Duration(milliseconds: 400));
+    });
+    await tester.pump(const Duration(seconds: 1));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshot/05b-admin-detail-booking.png'));
+    await tester.pageBack();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() async {
       await ketukTab(tester, 'Pengajuan');
       await Future.delayed(const Duration(milliseconds: 400));
     });

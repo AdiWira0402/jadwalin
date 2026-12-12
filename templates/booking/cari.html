@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% load ui %}
 {% block judul %}Cari Ruang{% endblock %}
 {% block isi %}
+{{ sesi|json_script:"data-sesi" }}
 <div class="kepala-hal"><h1>Cari Ruang</h1>
   <div class="aksi"><details class="bantuan"><summary title="Bantuan">?</summary><div class="isi-bantuan">
     <b>Sudah tahu jamnya?</b> Isi jam mulai: muncul ruangan yang kosong mulai jam itu selama durasi yang dipilih.<br><br>
@@ -13,6 +14,10 @@
     {% with f=form.tanggal %}{% include "_bidang.html" %}{% endwith %}
     {% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}
     {% with f=form.durasi %}{% include "_bidang.html" %}{% endwith %}
+  </div>
+  <div class="baris-2">
+    {% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}
+    {% with f=form.sesi_selesai %}{% include "_bidang.html" %}{% endwith %}
   </div>
   {% if form.non_field_errors %}<div class="galat">{{ form.non_field_errors.0 }}</div>{% endif %}
   <details class="filter-lain"{% if form.sampai.value or form.gedung.value or form.ruangan.value or form.kapasitas.value or form.errors %} open{% endif %}>

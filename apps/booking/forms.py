@@ -56,17 +56,19 @@ class CariRuangForm(forms.Form):
     - Jam mulai kosong -> semua waktu kosong >= durasi (dulu tab "Pilih Ruangan").
     Rentang tanggal, gedung, ruangan, dan kapasitas semuanya opsional untuk mempersempit hasil.
     """
-    # 1 sesi = 50 menit + jeda 10 menit (lihat Data Master > Jam Kuliah). 2 sesi = sesi A-B 07.30-09.20,
-    # 3 sesi = sesi A-C 07.30-10.20, sama dengan blok kuliah 2 SKS / 3 SKS di jadwal.
-    DURASI = [(30, "30 menit"), (50, "1 sesi (50 menit)"), (60, "1 jam"), (90, "1,5 jam"),
-              (110, "2 sesi / 2 SKS (1 jam 50)"), (120, "2 jam"), (170, "3 sesi / 3 SKS (2 jam 50)"),
+    DURASI = [(30, "30 menit"), (60, "1 jam"), (90, "1,5 jam"), (120, "2 jam"), (150, "2,5 jam"),
               (180, "3 jam"), (240, "4 jam")]
     URUT = [("awal", "Paling cepat"), ("lama", "Kosong paling lama"), ("ruang", "Per ruangan")]
 
     tanggal = forms.DateField(widget=TanggalInput(), label="Tanggal")
     sampai = forms.DateField(required=False, widget=TanggalInput(), label="Sampai tanggal (opsional)")
     jam_mulai = forms.TimeField(required=False, widget=JamInput(), label="Jam mulai (opsional)")
-    durasi = forms.TypedChoiceField(choices=DURASI, coerce=int, initial=110, label="Durasi pemakaian")
+    # IntegerField (bukan ChoiceField) supaya durasi hasil pilihan sesi, mis. A-C = 170 menit, tetap diterima.
+    durasi = forms.IntegerField(min_value=10, max_value=900, initial=120, label="Durasi pemakaian",
+                                widget=forms.Select(choices=DURASI))
+    # Opsional: pakai sesi kuliah. Sesi mulai mengisi jam mulai, sesi selesai menentukan durasi.
+    sesi = forms.ChoiceField(required=False, label="Sesi mulai (opsional)")
+    sesi_selesai = forms.ChoiceField(required=False, label="Sesi selesai (opsional)")
     gedung = forms.ChoiceField(required=False, label="Gedung")
     ruangan = forms.ModelChoiceField(queryset=Ruangan.objects.filter(aktif=True), required=False,
                                      empty_label="Semua ruangan", label="Ruangan", widget=PilihRuanganSelect)
@@ -77,9 +79,19 @@ class CariRuangForm(forms.Form):
         super().__init__(*args, **kwargs)
         gedung = Ruangan.objects.filter(aktif=True).values_list("gedung", flat=True).distinct().order_by("gedung")
         self.fields["gedung"].choices = [("", "Semua gedung")] + [(g, g) for g in gedung]
+        self.fields["sesi"].choices = pilihan_sesi("Tidak pakai sesi")
+        self.fields["sesi_selesai"].choices = pilihan_sesi("Sama dengan sesi mulai")
 
     def clean(self):
         d = super().clean()
+        if d.get("sesi"):
+            rentang = JamKuliah.rentang_sesi(f"{d['sesi']}-{d.get('sesi_selesai') or d['sesi']}")
+            if not rentang:
+                self.add_error("sesi_selesai", "Sesi selesai harus sama atau setelah sesi mulai.")
+            else:
+                mulai, selesai = rentang
+                d["jam_mulai"] = mulai
+                d["durasi"] = (selesai.hour * 60 + selesai.minute) - (mulai.hour * 60 + mulai.minute)
         dari, sampai = d.get("tanggal"), d.get("sampai")
         if dari and sampai:
             if sampai < dari:

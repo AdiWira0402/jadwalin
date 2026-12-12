@@ -127,6 +127,24 @@ class LoginNomorIndukTes(DasarTes):
 
 
 class CariRuangTes(DasarTes):
+    def test_sesi_opsional_mengatur_jam_mulai_dan_durasi(self):
+        from datetime import time
+
+        from apps.akademik.models import JamKuliah
+        from apps.booking.forms import CariRuangForm
+
+        for kode, a, b in [("A", time(7, 30), time(8, 20)), ("B", time(8, 30), time(9, 20)), ("C", time(9, 30), time(10, 20))]:
+            JamKuliah.objects.get_or_create(kode=kode, defaults={"jam_mulai": a, "jam_selesai": b})
+        f = CariRuangForm({"tanggal": self.besok, "durasi": 60, "sesi": "A", "sesi_selesai": "C"})
+        self.assertTrue(f.is_valid(), f.errors)
+        self.assertEqual((f.cleaned_data["jam_mulai"], f.cleaned_data["durasi"]), (time(7, 30), 170))
+        f = CariRuangForm({"tanggal": self.besok, "durasi": 60, "sesi": "B"})
+        self.assertTrue(f.is_valid(), f.errors)
+        self.assertEqual((f.cleaned_data["jam_mulai"], f.cleaned_data["durasi"]), (time(8, 30), 50))
+        self.assertFalse(CariRuangForm({"tanggal": self.besok, "durasi": 60, "sesi": "C", "sesi_selesai": "A"}).is_valid())
+        self.client.force_login(self.korti)
+        self.assertContains(self.client.get(reverse("booking:cari")), "Sesi mulai")
+
     def test_pilih_ruangan_mencari_waktu_kosong(self):
         from datetime import time
 

@@ -666,6 +666,68 @@
     "terisi": 0,
     "lokasi": "Ruang Dosen Lt. 2"
    }
+  ],
+  "jam-kuliah/": [
+   {
+    "kode": "A",
+    "jam_mulai": "07:30",
+    "jam_selesai": "08:20"
+   },
+   {
+    "kode": "B",
+    "jam_mulai": "08:30",
+    "jam_selesai": "09:20"
+   },
+   {
+    "kode": "C",
+    "jam_mulai": "09:30",
+    "jam_selesai": "10:20"
+   },
+   {
+    "kode": "D",
+    "jam_mulai": "10:30",
+    "jam_selesai": "11:20"
+   },
+   {
+    "kode": "E",
+    "jam_mulai": "11:30",
+    "jam_selesai": "12:20"
+   },
+   {
+    "kode": "F",
+    "jam_mulai": "12:30",
+    "jam_selesai": "13:20"
+   },
+   {
+    "kode": "G",
+    "jam_mulai": "13:20",
+    "jam_selesai": "14:20"
+   },
+   {
+    "kode": "H",
+    "jam_mulai": "14:30",
+    "jam_selesai": "15:20"
+   },
+   {
+    "kode": "I",
+    "jam_mulai": "15:30",
+    "jam_selesai": "16:20"
+   },
+   {
+    "kode": "J",
+    "jam_mulai": "16:30",
+    "jam_selesai": "17:20"
+   },
+   {
+    "kode": "K",
+    "jam_mulai": "17:30",
+    "jam_selesai": "18:20"
+   },
+   {
+    "kode": "L",
+    "jam_mulai": "18:30",
+    "jam_selesai": "19:20"
+   }
   ]
  },
  "24511101": {
@@ -1524,6 +1586,68 @@
     "durasi": "6 jam 20 menit",
     "usul_mulai": "09:30",
     "usul_selesai": "11:10"
+   }
+  ],
+  "jam-kuliah/": [
+   {
+    "kode": "A",
+    "jam_mulai": "07:30",
+    "jam_selesai": "08:20"
+   },
+   {
+    "kode": "B",
+    "jam_mulai": "08:30",
+    "jam_selesai": "09:20"
+   },
+   {
+    "kode": "C",
+    "jam_mulai": "09:30",
+    "jam_selesai": "10:20"
+   },
+   {
+    "kode": "D",
+    "jam_mulai": "10:30",
+    "jam_selesai": "11:20"
+   },
+   {
+    "kode": "E",
+    "jam_mulai": "11:30",
+    "jam_selesai": "12:20"
+   },
+   {
+    "kode": "F",
+    "jam_mulai": "12:30",
+    "jam_selesai": "13:20"
+   },
+   {
+    "kode": "G",
+    "jam_mulai": "13:20",
+    "jam_selesai": "14:20"
+   },
+   {
+    "kode": "H",
+    "jam_mulai": "14:30",
+    "jam_selesai": "15:20"
+   },
+   {
+    "kode": "I",
+    "jam_mulai": "15:30",
+    "jam_selesai": "16:20"
+   },
+   {
+    "kode": "J",
+    "jam_mulai": "16:30",
+    "jam_selesai": "17:20"
+   },
+   {
+    "kode": "K",
+    "jam_mulai": "17:30",
+    "jam_selesai": "18:20"
+   },
+   {
+    "kode": "L",
+    "jam_mulai": "18:30",
+    "jam_selesai": "19:20"
    }
   ]
  },
@@ -3798,6 +3922,133 @@
     "usul_mulai": "09:30",
     "usul_selesai": "11:10"
    }
-  ]
+  ],
+  "jam-kuliah/": [
+   {
+    "kode": "A",
+    "jam_mulai": "07:30",
+    "jam_selesai": "08:20"
+   },
+   {
+    "kode": "B",
+    "jam_mulai": "08:30",
+    "jam_selesai": "09:20"
+   },
+   {
+    "kode": "C",
+    "jam_mulai": "09:30",
+    "jam_selesai": "10:20"
+   },
+   {
+    "kode": "D",
+    "jam_mulai": "10:30",
+    "jam_selesai": "11:20"
+   },
+   {
+    "kode": "E",
+    "jam_mulai": "11:30",
+    "jam_selesai": "12:20"
+   },
+   {
+    "kode": "F",
+    "jam_mulai": "12:30",
+    "jam_selesai": "13:20"
+   },
+   {
+    "kode": "G",
+    "jam_mulai": "13:20",
+    "jam_selesai": "14:20"
+   },
+   {
+    "kode": "H",
+    "jam_mulai": "14:30",
+    "jam_selesai": "15:20"
+   },
+   {
+    "kode": "I",
+    "jam_mulai": "15:30",
+    "jam_selesai": "16:20"
+   },
+   {
+    "kode": "J",
+    "jam_mulai": "16:30",
+    "jam_selesai": "17:20"
+   },
+   {
+    "kode": "K",
+    "jam_mulai": "17:30",
+    "jam_selesai": "18:20"
+   },
+   {
+    "kode": "L",
+    "jam_mulai": "18:30",
+    "jam_selesai": "19:20"
+   }
+  ],
+  "admin/ringkasan/booking/": {
+   "judul": "Booking Selasa, 15 Desember 2026",
+   "item": [
+    {
+     "judul": "Struktur Data",
+     "sub": "07.30-10.20 · A102 · 3 ILKOM - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Logika Informatika",
+     "sub": "07.30-10.20 · A103 · 1 ILKOM - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Proyek Sistem Informasi",
+     "sub": "07.30-10.20 · A202 · 5 TRPL - A",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Grafika Komputer",
+     "sub": "07.30-10.20 · A302 · 5 ILKOM - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Pemrograman Web",
+     "sub": "07.30-10.20 · B101 · 5 PTI - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Basis Data",
+     "sub": "07.30-10.20 · Lab Multimedia · 3 TRPL - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Keamanan Sistem Informasi",
+     "sub": "07.30-10.20 · Ruang Kuliah SI 301 · 5 SI - A",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Matematika Diskrit",
+     "sub": "07.30-10.20 · Ruang Kuliah SI 302 · 1 SI - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Sistem Informasi Enterprise",
+     "sub": "07.30-10.20 · Ruang Lab Komputer Prodi SI (Hybrid) · 3 SI - IKI",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Pengantar Manajemen",
+     "sub": "07.30-09.20 · Ruang Sidang FTK · 1 SI - A",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Rangkaian Listrik I",
+     "sub": "10.30-13.20 · A102 · 1 PTE - B",
+     "ket": "Jadwal tetap"
+    },
+    {
+     "judul": "Basis Data",
+     "sub": "10.30-13.20 · A302 · 3 SI - A",
+     "ket": "Jadwal tetap"
+    }
+   ]
+  }
  }
 }

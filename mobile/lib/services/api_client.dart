@@ -263,6 +263,15 @@ class ApiClient {
   // ------------------------------------------------------------------
   Future<RingkasanAdmin> ringkasanAdmin() async => RingkasanAdmin.fromJson(await get('admin/ringkasan/'));
 
+  /// Sesi kuliah: [{kode, jam_mulai, jam_selesai}] untuk pilihan sesi di Cari Ruang.
+  Future<List<Map<String, dynamic>>> jamKuliah() async =>
+      [for (final j in await get('jam-kuliah/')) Map<String, dynamic>.from(j)];
+
+  /// Isi satu kartu ringkasan admin: {judul, item: [{judul, sub, ket}]}.
+  Future<Map<String, dynamic>> ringkasanDetail(String jenis, {DateTime? tanggal}) async =>
+      Map<String, dynamic>.from(await get('admin/ringkasan/$jenis/',
+          tanggal == null ? null : {'tanggal': tanggal.toIso8601String().substring(0, 10)}));
+
   Future<List<Pengajuan>> pengajuan() async => [for (final p in await get('admin/pengajuan/')) Pengajuan.fromJson(p)];
 
   Future<void> prosesPengajuan(String id, bool setujui, {String alasan = ''}) =>

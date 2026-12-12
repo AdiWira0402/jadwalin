@@ -725,3 +725,13 @@ booking kelas gabungan/kelas lain, dan API data master.
   pribadi dari non-admin, dan tidak pernah mengaku sudah mengubah data tanpa hasil sukses dari alat.
 - Durasi Cari Ruang mengikuti blok jam kuliah: 1 sesi = 50 menit + jeda 10 menit, 2 sesi = 110 menit (07.30-09.20),
   3 sesi = 170 menit (07.30-10.20). AI memakai rumus yang sama untuk durasi dari SKS.
+
+## 21. Ringkasan admin bisa diklik, web di Profil, sesi di Cari Ruang (v1.2.4)
+
+- Setiap kartu Ringkasan admin di HP bisa diketuk. Pengajuan membuka layar Pengajuan, kartu lain membuka
+  `DetailRingkasanScreen` dari API `GET admin/ringkasan/<jenis>/` (booking, ruangan, antrean, reset, pengguna).
+  Batang grafik 7 hari membuka booking di tanggal itu (`?tanggal=`).
+- "Buka versi web" pindah dari Ringkasan admin ke Profil, untuk semua role.
+- Cari Ruang: pilihan durasi hanya jam (30 menit sampai 4 jam). Di bawahnya ada Sesi mulai dan Sesi selesai yang
+  opsional: sesi mulai mengisi jam mulai, sesi selesai menentukan durasi (A-C = 170 menit). Di web diatur
+  `CariRuangForm.clean()` + `app.js`, di HP memakai API `GET jam-kuliah/`.

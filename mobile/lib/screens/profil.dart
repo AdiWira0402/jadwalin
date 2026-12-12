@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/push.dart';
 import '../models/pengguna.dart';
@@ -107,6 +108,13 @@ class ProfilScreen extends StatelessWidget {
                 title: const Text('Ganti password'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GantiPasswordScreen())),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.open_in_browser),
+                title: const Text('Buka versi web'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => launchUrl(Uri.parse('${sesi.api.server}/'), mode: LaunchMode.externalApplication),
               ),
               const Divider(height: 1),
               ListTile(

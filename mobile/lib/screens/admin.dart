@@ -36,18 +36,25 @@ class RingkasanAdminScreen extends StatelessWidget {
               childAspectRatio: 1.55,
               children: [
                 _Angka('Pengajuan menunggu', r.pengajuanMenunggu, Icons.fact_check_outlined,
-                    r.pengajuanMenunggu > 0 ? Warna.kuning : Warna.hijau),
-                _Angka('Booking hari ini', r.bookingHariIni, Icons.event_note_outlined, Warna.biru),
+                    r.pengajuanMenunggu > 0 ? Warna.kuning : Warna.hijau,
+                    onTap: () => _buka(context, const PengajuanScreen())),
+                _Angka('Booking hari ini', r.bookingHariIni, Icons.event_note_outlined, Warna.biru,
+                    onTap: () => _buka(context, const DetailRingkasanScreen('booking'))),
                 _Angka('Ruang terpakai', r.ruanganTerpakai, Icons.meeting_room_outlined, Warna.tetap,
-                    keterangan: 'dari ${r.ruanganAktif} ruang'),
-                _Angka('Antrean', r.antrean, Icons.hourglass_top, Warna.antre),
+                    keterangan: 'dari ${r.ruanganAktif} ruang',
+                    onTap: () => _buka(context, const DetailRingkasanScreen('ruangan'))),
+                _Angka('Antrean', r.antrean, Icons.hourglass_top, Warna.antre,
+                    onTap: () => _buka(context, const DetailRingkasanScreen('antrean'))),
                 _Angka('Permintaan reset', r.permintaanReset, Icons.key_outlined,
-                    r.permintaanReset > 0 ? Warna.merah : Warna.redup),
-                _Angka('Pengguna aktif', r.pengguna, Icons.people_outline, Warna.konsultasi),
+                    r.permintaanReset > 0 ? Warna.merah : Warna.redup,
+                    onTap: () => _buka(context, const DetailRingkasanScreen('reset'))),
+                _Angka('Pengguna aktif', r.pengguna, Icons.people_outline, Warna.konsultasi,
+                    onTap: () => _buka(context, const DetailRingkasanScreen('pengguna'))),
               ],
             ),
             const JudulBagian('Booking 7 hari ke depan'),
-            Card(child: Padding(padding: const EdgeInsets.fromLTRB(12, 16, 12, 10), child: _Grafik(r.booking7Hari))),
+            Card(child: Padding(padding: const EdgeInsets.fromLTRB(12, 16, 12, 10), child: _Grafik(r.booking7Hari,
+                    onTap: (t) => _buka(context, DetailRingkasanScreen('booking', tanggal: t))))),
             const SizedBox(height: 14),
             if (r.permintaanReset > 0)
               Card(
@@ -69,15 +76,69 @@ class RingkasanAdminScreen extends StatelessWidget {
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MasterScreen())),
               ),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => launchUrl(Uri.parse('${sesi.api.server}/'), mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.open_in_browser),
-              label: const Text('Buka versi web (impor CSV, riwayat impor)'),
-            ),
           ]),
         ),
       ),
+    );
+  }
+}
+
+void _buka(BuildContext context, Widget layar) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => layar));
+
+/// Detail satu kartu ringkasan (booking hari ini / per tanggal, ruang terpakai, antrean, reset, pengguna).
+class DetailRingkasanScreen extends StatelessWidget {
+  final String jenis;
+  final DateTime? tanggal;
+  const DetailRingkasanScreen(this.jenis, {super.key, this.tanggal});
+
+  @override
+  Widget build(BuildContext context) {
+    final sesi = context.read<Sesi>();
+    return Pemuat<Map<String, dynamic>>(
+      muat: () => sesi.api.ringkasanDetail(jenis, tanggal: tanggal),
+      isi: (context, d, muatUlang) {
+        final item = List<Map<String, dynamic>>.from(d['item'] ?? const []);
+        return Scaffold(
+          appBar: AppBar(title: Text(d['judul'] ?? 'Detail')),
+          body: RefreshIndicator(
+            onRefresh: muatUlang,
+            child: ListView(padding: const EdgeInsets.all(14), children: [
+              if (item.isEmpty)
+                const Padding(
+                    padding: EdgeInsets.only(top: 40),
+                    child: Center(child: Text('Tidak ada data.', style: TextStyle(color: Warna.redup)))),
+              if (item.isNotEmpty)
+                Card(
+                  child: Column(children: [
+                    for (var i = 0; i < item.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      ListTile(
+                        title: Text('${item[i]['judul']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: (item[i]['sub'] ?? '').toString().isEmpty ? null : Text('${item[i]['sub']}'),
+                        trailing: Text('${item[i]['ket'] ?? ''}', style: const TextStyle(color: Warna.redup)),
+                      ),
+                    ],
+                  ]),
+                ),
+              if (jenis == 'pengguna' || jenis == 'reset') ...[
+                const SizedBox(height: 10),
+                Card(
+                  child: ListTile(
+                    leading: Icon(jenis == 'pengguna' ? Icons.people_outline : Icons.open_in_new),
+                    title: Text(jenis == 'pengguna' ? 'Kelola pengguna' : 'Proses di versi web'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => jenis == 'pengguna'
+                        ? _buka(context, const DaftarMasterScreen(slug: 'users', judul: 'Users'))
+                        : launchUrl(Uri.parse('${sesi.api.server}/akun/permintaan-reset/'),
+                            mode: LaunchMode.externalApplication),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        );
+      },
     );
   }
 }
@@ -88,11 +149,15 @@ class _Angka extends StatelessWidget {
   final IconData ikon;
   final Color warna;
   final String? keterangan;
-  const _Angka(this.label, this.nilai, this.ikon, this.warna, {this.keterangan});
+  final VoidCallback? onTap;
+  const _Angka(this.label, this.nilai, this.ikon, this.warna, {this.keterangan, this.onTap});
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Row(children: [
@@ -108,6 +173,7 @@ class _Angka extends StatelessWidget {
               ],
             ]),
           ]),
+          ),
         ),
       );
 }
@@ -115,7 +181,8 @@ class _Angka extends StatelessWidget {
 /// Grafik batang sederhana tanpa library tambahan.
 class _Grafik extends StatelessWidget {
   final List<MapEntry<DateTime, int>> data;
-  const _Grafik(this.data);
+  final void Function(DateTime tanggal)? onTap;
+  const _Grafik(this.data, {this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -125,7 +192,9 @@ class _Grafik extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         for (final e in data)
           Expanded(
-            child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+            child: InkWell(
+              onTap: onTap == null ? null : () => onTap!(e.key),
+              child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
               Text('${e.value}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
               const SizedBox(height: 3),
               Container(
@@ -136,6 +205,7 @@ class _Grafik extends StatelessWidget {
               const SizedBox(height: 6),
               Text(DateFormat('EEE', 'id').format(e.key), style: const TextStyle(fontSize: 11, color: Warna.redup)),
             ]),
+            ),
           ),
       ]),
     );

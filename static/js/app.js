@@ -43,6 +43,36 @@
     }
   }
 
+  // 2b. Cari Ruang: sesi (opsional) -> jam mulai & durasi ikut menyesuaikan
+  var durasi = $("#id_durasi");
+  if (dataSesi && durasi && !$("#id_jam_selesai")) {
+    var sesiC = JSON.parse(dataSesi.textContent);
+    var sMulai = $("#id_sesi"), sAkhir = $("#id_sesi_selesai"), jMulai = $("#id_jam_mulai");
+    var menit = function (j) { var p = j.split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); };
+    var aturDurasi = function () {
+      var a = sesiC[sMulai.value];
+      if (!a) return;
+      jMulai.value = a[0];
+      var b = sesiC[sAkhir.value] || a;
+      if (menit(b[1]) <= menit(a[0])) { b = a; sAkhir.value = ""; }
+      var m = menit(b[1]) - menit(a[0]);
+      var opsi = durasi.querySelector('option[value="' + m + '"]');
+      if (!opsi) {
+        opsi = document.createElement("option");
+        opsi.value = m;
+        durasi.appendChild(opsi);
+      }
+      opsi.textContent = "Sesi " + sMulai.value + (sAkhir.value && sAkhir.value !== sMulai.value ? "-" + sAkhir.value : "") +
+        " (" + (m >= 60 ? Math.floor(m / 60) + " jam " : "") + (m % 60 ? (m % 60) + " menit" : "") + ")";
+      durasi.value = m;
+    };
+    if (sMulai && sAkhir && jMulai) {
+      sMulai.addEventListener("change", aturDurasi);
+      sAkhir.addEventListener("change", aturDurasi);
+      aturDurasi();
+    }
+  }
+
   // 3. Tampilkan bagian form sesuai pilihan (data-tampil-jika="nama=nilai|nilai2")
   function aturTampil() {
     $$("[data-tampil-jika]").forEach(function (el) {
