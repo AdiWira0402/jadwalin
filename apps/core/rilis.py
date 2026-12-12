@@ -25,8 +25,13 @@ def info_apk():
                                      headers={"Accept": "application/vnd.github+json", "User-Agent": "jadwalin-server"})
         with urllib.request.urlopen(req, timeout=5) as r:
             data = json.load(r)
+        if not any(a.get("name") == "jadwalin.apk" for a in data.get("assets") or []):
+            # Rilis baru dibuat tapi APK-nya masih di-build GitHub Actions (sekitar 10 menit):
+            # jangan tawarkan update dulu, supaya tombol Unduh tidak membuka halaman 404.
+            cache.set("info_apk", hasil, 2 * 60)
+            return hasil
         hasil = {"versi": data["tag_name"].lstrip("v"),
-                 "url": f"https://github.com/{repo}/releases/latest/download/jadwalin.apk"}
+                 "url": f"https://github.com/{repo}/releases/download/{data['tag_name']}/jadwalin.apk"}
         cache.set("info_apk", hasil, 30 * 60)
     except Exception:  # noqa: BLE001 - GitHub tidak bisa dihubungi: pakai nilai dari .env
         cache.set("info_apk", hasil, 5 * 60)
