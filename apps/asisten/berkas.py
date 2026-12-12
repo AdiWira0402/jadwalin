@@ -13,7 +13,7 @@ BATAS_UKURAN = 5 * 1024 * 1024
 BATAS_KARAKTER = 40_000
 BATAS_FILE = 5
 GAMBAR = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
-EKSTENSI = (".txt", ".csv", ".xlsx", ".pdf", ".docx") + tuple(GAMBAR)
+EKSTENSI = (".txt", ".csv", ".xlsx", ".pdf", ".docx", ".zip") + tuple(GAMBAR)
 
 
 def ekstrak(berkas, boleh_ai=True):
@@ -30,6 +30,8 @@ def ekstrak(berkas, boleh_ai=True):
         teks = _lewat_ai(data, GAMBAR[ekst])
     elif nama.endswith((".txt", ".csv")):
         teks = baca_teks(data)
+    elif nama.endswith(".zip"):
+        teks = _zip(data)
     elif nama.endswith(".xlsx"):
         teks = _excel(data)
     elif nama.endswith(".pdf"):
@@ -72,6 +74,19 @@ def _lewat_ai(data, mime):
         return llm.transkripsi_file(data, mime)
     except llm.AIError as e:
         raise ValueError(f"Gagal membaca foto/scan: {e}") from e
+
+
+def _zip(data):
+    """Isi .zip: setiap CSV/TXT di dalamnya diberi judul [File: nama] supaya AI tahu jenis datanya."""
+    from apps.master.importer import file_dari_zip
+
+    try:
+        isi = file_dari_zip(data)
+    except Exception as e:  # noqa: BLE001 - zip rusak
+        raise ValueError("File .zip tidak bisa dibuka.") from e
+    if not isi:
+        raise ValueError("Di dalam .zip tidak ada file CSV.")
+    return "\n\n".join(f"[File: {n}]\n{t}" for n, t in isi.items())
 
 
 def _excel(data):

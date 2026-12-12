@@ -217,7 +217,7 @@
   var inputBerkas = document.getElementById("input-berkas");
   if (inputBerkas) {
     var kartuFile = document.getElementById("file-terlampir");
-    var BOLEH = /\.(txt|csv|xlsx|pdf|docx|jpe?g|png|webp)$/i;
+    var BOLEH = /\.(txt|csv|xlsx|pdf|docx|zip|jpe?g|png|webp)$/i;
     var ukuran = function (b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB"; };
     var tampilkan = function () {
       var fs = Array.prototype.slice.call(inputBerkas.files || []);
@@ -229,9 +229,20 @@
       document.getElementById("ukuran-file").textContent = (fs.length === 1 ? fs[0].name.split(".").pop().toUpperCase() + " · " : "") +
         ukuran(total) + (besar ? " · ada file terlalu besar (maks 5 MB per file)" : "") + (fs.length > 5 ? " · maks 5 file" : "");
     };
-    inputBerkas.addEventListener("change", tampilkan);
+    // Memilih file lagi lewat tombol klip MENAMBAH ke daftar (tidak mengganti file yang sudah dipilih).
+    var sebelumnya = [];
+    inputBerkas.addEventListener("change", function () {
+      var dt = new DataTransfer(), nama = {};
+      sebelumnya.concat(Array.prototype.slice.call(inputBerkas.files || [])).forEach(function (f) {
+        var k = f.name + f.size;
+        if (!nama[k]) { nama[k] = 1; dt.items.add(f); }
+      });
+      inputBerkas.files = dt.files;
+      sebelumnya = Array.prototype.slice.call(dt.files);
+      tampilkan();
+    });
     document.getElementById("hapus-file").addEventListener("click", function () {
-      inputBerkas.value = ""; tampilkan(); if (kotak) kotak.focus();
+      inputBerkas.value = ""; sebelumnya = []; tampilkan(); if (kotak) kotak.focus();
     });
     // Kotak ketik ikut membesar sesuai isi (maks 160px, lihat CSS)
     if (kotak) {
@@ -260,9 +271,10 @@
       Array.prototype.forEach.call(e.dataTransfer.files, function (f) {
         if (BOLEH.test(f.name)) dt.items.add(f); else ditolak.push(f.name);
       });
-      if (ditolak.length) alert("Format belum didukung: " + ditolak.join(", ") + ". Pakai Excel, CSV, PDF, Word, teks, atau foto.");
+      if (ditolak.length) alert("Format belum didukung: " + ditolak.join(", ") + ". Pakai Excel, CSV, ZIP, PDF, Word, teks, atau foto.");
       if (!dt.files.length) return;
       inputBerkas.files = dt.files;
+      sebelumnya = Array.prototype.slice.call(dt.files);
       tampilkan();
       if (kotak) kotak.focus();
     });

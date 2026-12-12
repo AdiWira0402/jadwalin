@@ -3,7 +3,7 @@
 {% block isi %}
 <div class="kepala-hal"><h1>Booking Ruang</h1></div>
 {{ sesi|json_script:"data-sesi" }}
-<form method="post" class="kartu" style="max-width:760px">{% csrf_token %}
+<form method="post" class="kartu form-booking">{% csrf_token %}
   {% include "_galat_form.html" %}
   {% if tawar_antre %}
     <div class="pesan"><li class="warning"><div><b>Slot sudah terisi.</b> {{ tawar_antre }}<br>
@@ -13,13 +13,10 @@
         <a class="tombol garis kecil" href="{% url 'booking:cari' %}">Cari ruang lain</a></div></div></li></div>
   {% endif %}
 
-  {% with f=form.ruangan %}{% include "_bidang.html" %}{% endwith %}
-  {% with f=form.tanggal %}{% include "_tanggal.html" %}{% endwith %}
-  <div class="baris-2">{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
-  <div class="baris-2">{% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}{% with f=form.sesi_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
-
-  {% with f=form.keperluan %}{% include "_bidang.html" %}{% endwith %}
-  {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
+  {# Susunan ringkas: di layar lebar beberapa isian sejajar dalam satu baris, di HP otomatis menumpuk. #}
+  <div class="baris-kiri-lebar">{% with f=form.ruangan %}{% include "_bidang.html" %}{% endwith %}{% with f=form.tanggal %}{% include "_tanggal.html" %}{% endwith %}</div>
+  <div class="baris-4">{% with f=form.sesi %}{% include "_bidang.html" %}{% endwith %}{% with f=form.sesi_selesai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_mulai %}{% include "_bidang.html" %}{% endwith %}{% with f=form.jam_selesai %}{% include "_bidang.html" %}{% endwith %}</div>
+  <div class="baris-kiri-lebar">{% with f=form.keperluan %}{% include "_bidang.html" %}{% endwith %}{% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}</div>
   {% if form.peta_mk_kelas %}{{ form.peta_mk_kelas|json_script:"peta-mk-kelas" }}
   <p class="redup" id="info-kelas-mk" hidden style="margin:-.4rem 0 .8rem;font-size:.85rem"></p>{% endif %}
 

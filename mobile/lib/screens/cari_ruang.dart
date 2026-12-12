@@ -28,7 +28,7 @@ class CariRuangScreen extends StatefulWidget {
 class _CariRuangScreenState extends State<CariRuangScreen> {
   static const _durasi = {30: '30 menit', 60: '1 jam', 90: '1,5 jam', 100: '2 sesi', 120: '2 jam', 150: '3 sesi',
       180: '3 jam', 240: '4 jam'};
-  static const _urut = {'awal': 'Paling cepat', 'lama': 'Kosong paling lama', 'ruang': 'Per ruangan'};
+  static const _urut = {'awal': 'Tercepat', 'lama': 'Terlama', 'ruang': 'Ruangan'};
 
   late final Future<List<Ruangan>> _semuaRuangan =
       context.read<Sesi>().api.ruangan().catchError((_) => <Ruangan>[]);   // daftar pilihan saja, gagal = kosong
@@ -130,10 +130,11 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
                   title: Text(adaFilter ? 'Filter lainnya (aktif)' : 'Filter lainnya',
                       style: const TextStyle(color: Warna.biru, fontWeight: FontWeight.w600, fontSize: 14)),
                   children: [
+                    const SizedBox(height: 8), // ruang untuk label yang melayang supaya tidak terpotong
                     _Pilihan(
                       ikon: Icons.date_range,
-                      label: 'Sampai tanggal (opsional)',
-                      nilai: _sampai == null ? 'Hanya tanggal di atas' : fmt.format(_sampai!),
+                      label: 'Sampai tanggal',
+                      nilai: _sampai == null ? 'Opsional' : fmt.format(_sampai!),
                       onTap: () => _pilihTanggal(akhir: true),
                       hapus: _sampai == null ? null : () => setState(() => _sampai = null),
                     ),
@@ -180,7 +181,7 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
                         child: TextField(
                           controller: _kapasitas,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Kapasitas min.', prefixIcon: Icon(Icons.groups_outlined)),
+                          decoration: const InputDecoration(labelText: 'Kapasitas', hintText: 'min.', prefixIcon: Icon(Icons.groups_outlined)),
                           onChanged: (_) => setState(() {}),
                         ),
                       ),

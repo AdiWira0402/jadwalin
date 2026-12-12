@@ -102,7 +102,7 @@ def file_dari_zip(data: bytes):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for info in z.infolist():
             nama = info.filename.rsplit("/", 1)[-1].lower()
-            if nama.endswith(".csv") and info.file_size < 5 * 1024 * 1024:
+            if nama.endswith((".csv", ".txt")) and info.file_size < 5 * 1024 * 1024 and not nama.startswith("."):
                 hasil[nama] = baca_teks(z.read(info))
     return hasil
 

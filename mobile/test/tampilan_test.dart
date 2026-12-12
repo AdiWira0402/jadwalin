@@ -106,6 +106,13 @@ void main() {
     });
     await tester.pump(const Duration(seconds: 1));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshot/03-dosen-cari-ruang.png'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Filter lainnya'));
+    });
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshot/03b-cari-ruang-filter.png'));
   });
 
   testWidgets('korti: asisten AI', (tester) async {

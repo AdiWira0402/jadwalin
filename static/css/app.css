@@ -473,3 +473,8 @@ body.pro .kotak-chat { left: 0; bottom: 0; }
 .filter-lain { margin: .25rem 0 .9rem; }
 .filter-lain > summary { cursor: pointer; color: var(--biru); font-weight: 600; font-size: .9rem; padding: .35rem 0; list-style: none; display: flex; gap: .35rem; align-items: center; }
 .filter-lain[open] > summary { margin-bottom: .5rem; }
+/* Form booking ringkas (v1.2.1) */
+.baris-4 { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; }
+@media (min-width: 900px) { .baris-4 { grid-template-columns: repeat(4, 1fr); } }
+.baris-kiri-lebar { display: grid; gap: 0 1rem; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .baris-kiri-lebar { grid-template-columns: 3fr 2fr; } }

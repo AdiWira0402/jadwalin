@@ -141,7 +141,7 @@ class _AsistenScreenState extends State<AsistenScreen> {
     final admin = context.read<Sesi>().pengguna?.role == 'ADMIN';
     final hasil = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['xlsx', 'csv', 'pdf', 'docx', 'txt', if (admin) ...['jpg', 'jpeg', 'png', 'webp']]);
+        allowedExtensions: ['xlsx', 'csv', 'zip', 'pdf', 'docx', 'txt', if (admin) ...['jpg', 'jpeg', 'png', 'webp']]);
     final baru = <File>[];
     for (final h in hasil) {
       if (h.path == null) continue;
