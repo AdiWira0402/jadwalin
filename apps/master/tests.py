@@ -238,3 +238,10 @@ class FiturV12Tes(DasarTes):
         self.client.force_login(self.dosen)
         html = self.client.get(reverse("akun:profil")).content.decode()
         self.assertEqual(html.count("<b>Basis Data</b>"), 1)
+
+
+class VersiRilisTes(DasarTes):
+    def test_tag_manual_dengan_titik_tetap_terbaca(self):
+        from apps.core.rilis import versi_dari_tag
+        for tag in ["v1.2.2", "v.1.2.2", "V 1.2.2", "1.2.2"]:
+            self.assertEqual(versi_dari_tag(tag), "1.2.2")

@@ -70,7 +70,8 @@ class _BerandaScreenState extends State<BerandaScreen> {
   }
 
   static bool _lebihBaru(String a, String b) {
-    List<int> angka(String v) => v.split('.').map((x) => int.tryParse(x) ?? 0).toList();
+    // Ambil angkanya saja: 'v.1.2.2' / 'v1.2.2' / '1.2.2' -> [1, 2, 2]
+    List<int> angka(String v) => RegExp(r'\d+').allMatches(v).map((m) => int.parse(m.group(0)!)).toList();
     final x = angka(a), y = angka(b);
     for (var i = 0; i < 3; i++) {
       final p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0;

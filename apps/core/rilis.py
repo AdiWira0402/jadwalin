@@ -12,6 +12,11 @@ from django.conf import settings
 from django.core.cache import cache
 
 
+def versi_dari_tag(tag):
+    """'v1.2.2', 'v.1.2.2', 'V 1.2.2' -> '1.2.2' (tag dibuat manual di GitHub, jadi formatnya bisa beda-beda)."""
+    return str(tag).strip().lstrip("vV. ").strip()
+
+
 def info_apk():
     hasil = {"versi": settings.APK_VERSI, "url": settings.APK_URL}
     repo = getattr(settings, "APK_REPO", "")
@@ -30,7 +35,7 @@ def info_apk():
             # jangan tawarkan update dulu, supaya tombol Unduh tidak membuka halaman 404.
             cache.set("info_apk", hasil, 2 * 60)
             return hasil
-        hasil = {"versi": data["tag_name"].lstrip("v"),
+        hasil = {"versi": versi_dari_tag(data["tag_name"]),
                  "url": f"https://github.com/{repo}/releases/download/{data['tag_name']}/jadwalin.apk"}
         cache.set("info_apk", hasil, 30 * 60)
     except Exception:  # noqa: BLE001 - GitHub tidak bisa dihubungi: pakai nilai dari .env

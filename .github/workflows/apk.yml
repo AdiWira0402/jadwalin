@@ -67,7 +67,7 @@ jobs:
       - name: Tentukan versi
         id: versi
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; V="${V#.}"; else V="$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')"; fi
           echo "nama=$V" >> "$GITHUB_OUTPUT"
 
       - run: flutter pub get
