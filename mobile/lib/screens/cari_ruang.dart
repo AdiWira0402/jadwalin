@@ -26,8 +26,8 @@ class CariRuangScreen extends StatefulWidget {
 }
 
 class _CariRuangScreenState extends State<CariRuangScreen> {
-  static const _durasi = {30: '30 menit', 60: '1 jam', 90: '1,5 jam', 100: '2 sesi', 120: '2 jam', 150: '3 sesi',
-      180: '3 jam', 240: '4 jam'};
+  static const _durasi = {30: '30 menit', 50: '1 sesi', 60: '1 jam', 90: '1,5 jam', 110: '2 sesi', 120: '2 jam',
+      170: '3 sesi', 180: '3 jam', 240: '4 jam'};
   static const _urut = {'awal': 'Tercepat', 'lama': 'Terlama', 'ruang': 'Ruangan'};
 
   late final Future<List<Ruangan>> _semuaRuangan =
@@ -35,7 +35,7 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
   DateTime _tanggal = DateTime.now();
   DateTime? _sampai;
   TimeOfDay? _jamMulai;
-  int _menit = 100;
+  int _menit = 110;
   String? _gedung;
   int? _ruangan;
   String _urutan = 'awal';
@@ -116,7 +116,7 @@ class _CariRuangScreenState extends State<CariRuangScreen> {
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Durasi', prefixIcon: Icon(Icons.timelapse)),
                     items: [for (final e in _durasi.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                    onChanged: (v) => setState(() => _menit = v ?? 100),
+                    onChanged: (v) => setState(() => _menit = v ?? 110),
                   ),
                 ),
               ]),

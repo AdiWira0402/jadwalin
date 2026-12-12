@@ -11,6 +11,7 @@ Konsep OOP:
 - Hak akses      : boleh(user) memakai method role yang sudah ada (boleh_booking_ruangan,
                    adalah_admin, ...), jadi AI tidak bisa melebihi hak user-nya.
 """
+import re
 from abc import ABC, abstractmethod
 from datetime import timedelta
 
@@ -129,6 +130,59 @@ def _peserta(user, kelas, mk, pertemuan=()):
     return dosen, kelas, mk
 
 
+def _rentang(arg, default_hari=6, maks_hari=31):
+    dari = _tgl(arg, "tanggal_dari", waktu.hari_ini())
+    sampai = _tgl(arg, "tanggal_sampai", dari + timedelta(days=default_hari))
+    if sampai < dari:
+        raise ValueError("tanggal_sampai tidak boleh sebelum tanggal_dari.")
+    return dari, min(sampai, dari + timedelta(days=maks_hari))
+
+
+def _dosen_booking(b):
+    """Nama dosen pengampu sebuah pertemuan kuliah (MK + kelas), untuk menjawab "siapa yang mengajar"."""
+    if not b.mata_kuliah_id:
+        return []
+    kelas = layanan.kelas_booking(b)
+    if not kelas:
+        return []
+    return list(User.objects.filter(mengampu__mata_kuliah_id=b.mata_kuliah_id, mengampu__kelas__in=kelas)
+                .distinct().values_list("nama", flat=True))
+
+
+def _ringkas_publik(b):
+    """Jadwal yang boleh dilihat semua user: kapan, di mana, apa, kelas, dosen, dan siapa yang memesan."""
+    data = _ringkas_booking(b)
+    data.pop("jadwal_tetap_id", None)
+    data["dosen"] = _dosen_booking(b)
+    data["dipesan_oleh"] = b.user.nama if b.user_id else None
+    return data
+
+
+def _orang(teks, role=None):
+    """Cari satu user dari username / nomor induk / potongan nama. Error kalau tidak ada atau ambigu."""
+    teks = str(teks or "").strip()
+    if not teks:
+        raise ValueError("Sebutkan nama orangnya.")
+    qs = User.objects.filter(is_active=True)
+    if role:
+        qs = qs.filter(role=role)
+    pas = qs.filter(Q(username__iexact=teks) | Q(nomor_induk__iexact=teks)).first()
+    if pas:
+        return pas
+    calon = qs
+    for kata in teks.split():
+        calon = calon.filter(nama__icontains=kata)
+    calon = list(calon[:6])
+    if not calon:   # nama panggilan yang menyambung dua kata, mis. "Trian" = "Tri Anindia"
+        rapat = re.sub(r"[^a-z]", "", teks.lower())
+        calon = [u for u in qs.only("nama", "username") if rapat and rapat in re.sub(r"[^a-z]", "", u.nama.lower())][:6]
+    if len(calon) == 1:
+        return calon[0]
+    if not calon:
+        raise ValueError(f"Tidak ada {'dosen' if role == Role.DOSEN else 'user'} bernama '{teks}'. Pakai alat cari_orang.")
+    raise ValueError("Ada beberapa yang cocok, tanyakan ke user yang mana: " + "; ".join(u.nama for u in calon))
+
+
 def _akhir_semester(dari):
     s = Semester.aktif_sekarang()
     return s.tanggal_selesai if s and s.tanggal_selesai >= dari else dari + timedelta(weeks=15)
@@ -220,16 +274,46 @@ class DaftarRuangan(AlatBaca):
 
 class JadwalRuangan(AlatBaca):
     nama = "jadwal_ruangan"
-    deskripsi = "Semua pemakaian satu ruangan pada satu tanggal (data ini juga terlihat di Dashboard)."
+    deskripsi = ("Semua pemakaian satu ruangan (kuliah, booking, acara) beserta kelas, dosen, dan pemesannya, "
+                 "untuk satu tanggal atau rentang sampai 14 hari. Data publik, boleh untuk semua user.")
     parameter = {"type": "object", "properties": {
-        "ruangan": {"type": "string", "description": "nama ruangan"}, "tanggal": {"type": "string"}},
+        "ruangan": {"type": "string", "description": "nama ruangan"},
+        "tanggal_dari": {"type": "string", "description": "YYYY-MM-DD, default hari ini"},
+        "tanggal_sampai": {"type": "string", "description": "YYYY-MM-DD, default sama dengan tanggal_dari"}},
         "required": ["ruangan"]}
 
     def jalankan(self, user, arg):
         r = _ruangan(arg)
-        t = _tgl(arg, "tanggal", waktu.hari_ini())
-        return {"ruangan": r.nama, "tanggal": t.isoformat(),
-                "terisi": [_ringkas_booking(b) for b in layanan.booking_harian(t, [r.pk])]}
+        if arg.get("tanggal") and not arg.get("tanggal_dari"):
+            arg = {**arg, "tanggal_dari": arg["tanggal"]}
+        dari, sampai = _rentang(arg, default_hari=0, maks_hari=14)
+        qs = (Booking.objects.filter(resource=r, tanggal__range=(dari, sampai),
+                                     status__in=StatusBooking.menempati_slot() + [StatusBooking.ANTRE])
+              .select_related("resource", "user", "mata_kuliah", "jadwal_tetap__kelas")
+              .order_by("tanggal", "jam_mulai"))[:80]
+        return {"ruangan": r.nama, "gedung": r.gedung, "kapasitas": r.kapasitas,
+                "dari": dari.isoformat(), "sampai": sampai.isoformat(),
+                "terisi": [_ringkas_publik(b) for b in qs] or "kosong sepanjang rentang ini"}
+
+
+class WaktuKosongRuangan(AlatBaca):
+    nama = "waktu_kosong_ruangan"
+    deskripsi = ("Kapan sebuah ruangan kosong: daftar celah waktu kosong (jam operasional, libur dilewati) "
+                 "di rentang tanggal, minimal durasi_menit. Pakai untuk 'Lab X kosong kapan saja minggu ini?'.")
+    parameter = {"type": "object", "properties": {
+        "ruangan": {"type": "string"}, "tanggal_dari": {"type": "string"}, "tanggal_sampai": {"type": "string"},
+        "durasi_menit": {"type": "integer", "description": "default 50 (1 sesi)"}},
+        "required": ["ruangan"]}
+
+    def jalankan(self, user, arg):
+        r = _ruangan(arg)
+        dari, sampai = _rentang(arg, default_hari=6, maks_hari=14)
+        hasil = layanan.waktu_kosong_ruangan(Ruangan.objects.filter(pk=r.pk), dari, sampai,
+                                             int(arg.get("durasi_menit") or 50), batas=60)
+        return {"ruangan": r.nama, "kosong": [
+            {"tanggal": h["tanggal"].isoformat(), "hari": waktu.hari_dari(h["tanggal"]),
+             "jam": f"{h['mulai']:%H:%M}-{h['selesai']:%H:%M}", "lama": h["durasi"]} for h in hasil]
+            or "tidak ada waktu kosong"}
 
 
 class RuangKosong(AlatBaca):
@@ -249,24 +333,143 @@ class RuangKosong(AlatBaca):
 class DaftarKelas(AlatBaca):
     nama = "daftar_kelas"
     deskripsi = ("Kelas yang relevan untuk user. Dosen: kelas + mata kuliah yang diampu. "
-                 "Mahasiswa/korti: kelasnya sendiri. Admin: cari kelas dengan kata kunci.")
+                 "Mahasiswa/korti: kelasnya sendiri. Isi kata_kunci (mis. 'SI', 'IKI', '2025') untuk mencari kelas mana pun.")
     parameter = {"type": "object", "properties": {"kata_kunci": {"type": "string"}}}
 
     def jalankan(self, user, arg):
-        if user.role == Role.DOSEN:
+        if user.role == Role.DOSEN and not arg.get("kata_kunci"):
             return [{"kode_mk": p.mata_kuliah.kode, "mata_kuliah": p.mata_kuliah.nama, "sks": p.mata_kuliah.sks,
                      "kelas": p.kelas.kode, "nama_kelas": p.kelas.nama_tampil,
                      "jumlah_mahasiswa": p.kelas.anggota.count()}
                     for p in user.mengampu.select_related("mata_kuliah", "kelas__prodi")]
-        if user.kelas_id:
+        if user.kelas_id and not arg.get("kata_kunci"):
             k = user.kelas
             return [{"kelas": k.kode, "nama_kelas": k.nama_tampil, "jumlah_mahasiswa": k.anggota.count()}]
-        if user.adalah_admin():
+        if user.adalah_admin() or arg.get("kata_kunci"):   # daftar kelas itu data publik
             kunci = (arg.get("kata_kunci") or "").lower()
             qs = Kelas.objects.select_related("prodi").annotate(jml=Count("anggota"))
             return [{"kelas": k.kode, "nama_kelas": k.nama_tampil, "jumlah_mahasiswa": k.jml}
                     for k in qs if kunci in k.kode.lower() or kunci in k.nama_tampil.lower()][:40]
         return []
+
+
+class CariOrang(AlatBaca):
+    nama = "cari_orang"
+    deskripsi = ("Cari dosen, mahasiswa, atau organisasi berdasarkan nama/username. Semua user mendapat nama, role, "
+                 "kelas, dan mata kuliah yang diampu dosen. Data pribadi (NIM/NIP, email, no HP, status akun) "
+                 "hanya muncul untuk admin.")
+    parameter = {"type": "object", "properties": {
+        "kata_kunci": {"type": "string", "description": "potongan nama, username, atau nomor induk"},
+        "role": {"type": "string", "description": "opsional: DOSEN, MAHASISWA, KORTI, ORGANISASI, ADMIN"},
+        "kelas": {"type": "string", "description": "opsional: kode kelas, untuk daftar anggota kelas"}}}
+
+    def jalankan(self, user, arg):
+        qs = User.objects.filter(is_active=True).select_related("kelas__prodi").order_by("nama")
+        kunci = str(arg.get("kata_kunci") or "").strip()
+        for kata in kunci.split():
+            qs = qs.filter(Q(nama__icontains=kata) | Q(username__iexact=kata) | Q(nomor_induk__iexact=kata))
+        if arg.get("role"):
+            qs = qs.filter(role=str(arg["role"]).upper())
+        if arg.get("kelas"):
+            qs = qs.filter(kelas__in=_kelas_list([arg["kelas"]]))
+        if not (kunci or arg.get("role") or arg.get("kelas")):
+            raise ValueError("Isi kata_kunci, role, atau kelas.")
+        daftar = list(qs[:30])
+        if not daftar and kunci:   # nama panggilan, mis. "Trian" = "Tri Anindia"
+            rapat = re.sub(r"[^a-z]", "", kunci.lower())
+            daftar = [u for u in User.objects.filter(is_active=True).select_related("kelas__prodi")
+                      if rapat in re.sub(r"[^a-z]", "", u.nama.lower())][:30]
+        admin = user.adalah_admin()
+        hasil = []
+        for u in daftar:
+            d = {"nama": u.nama, "role": u.nama_role, "kelas": u.kelas.nama_tampil if u.kelas_id else None}
+            if u.role == Role.DOSEN:
+                d["username"] = u.username
+                d["mengampu"] = [f"{p.mata_kuliah.nama} - {p.kelas.nama_tampil}"
+                                 for p in u.mengampu.select_related("mata_kuliah", "kelas__prodi")]
+            if admin:
+                d.update(username=u.username, nomor_induk=u.nomor_induk, email=u.email, no_hp=u.no_hp,
+                         penanggung_jawab=u.penanggung_jawab)
+            hasil.append(d)
+        return hasil or "tidak ada yang cocok"
+
+
+class JadwalDosen(AlatBaca):
+    nama = "jadwal_dosen"
+    deskripsi = ("Jadwal dosen MANA PUN (kuliah yang diampu, booking, konsultasi) di rentang tanggal, lengkap "
+                 "dengan ruangan dan kelas. Data publik. Pakai untuk 'Pak X ngajar di mana hari ini?', "
+                 "'kapan Bu Y kosong?'. Untuk jadwal user sendiri pakai jadwal_saya.")
+    parameter = {"type": "object", "properties": {
+        "dosen": {"type": "string", "description": "nama atau username dosen"},
+        "tanggal_dari": {"type": "string"}, "tanggal_sampai": {"type": "string", "description": "maks 31 hari"}},
+        "required": ["dosen"]}
+
+    def jalankan(self, user, arg):
+        d = _orang(arg.get("dosen"), Role.DOSEN)
+        dari, sampai = _rentang(arg)
+        qs = (layanan.jadwal_rentang(d, dari, sampai)
+              .select_related("resource", "user", "mata_kuliah", "jadwal_tetap__kelas"))[:80]
+        return {"dosen": d.nama, "dari": dari.isoformat(), "sampai": sampai.isoformat(),
+                "jadwal": [_ringkas_publik(b) for b in qs] or "tidak ada jadwal (kosong)"}
+
+
+class JadwalKelas(AlatBaca):
+    nama = "jadwal_kelas"
+    deskripsi = ("Jadwal kelas MANA PUN (kuliah tetap, kuliah pengganti, kuliah gabungan) di rentang tanggal, "
+                 "lengkap dengan dosen dan ruangan. Data publik.")
+    parameter = {"type": "object", "properties": {
+        "kelas": {"type": "string", "description": "kode kelas, mis. SI-2025-IKI, atau nama seperti '3 SI - IKI'"},
+        "tanggal_dari": {"type": "string"}, "tanggal_sampai": {"type": "string", "description": "maks 31 hari"}},
+        "required": ["kelas"]}
+
+    def jalankan(self, user, arg):
+        k = _kelas_list([arg.get("kelas")])[0]
+        dari, sampai = _rentang(arg)
+        qs = (Booking.objects.filter(tanggal__range=(dari, sampai))
+              .filter(Q(pemakai_tipe=PemakaiTipe.KELAS, pemakai=k.kode) | Q(kelas_tambahan=k))
+              .exclude(status__in=[StatusBooking.DIBATALKAN, StatusBooking.DITOLAK]).distinct()
+              .select_related("resource", "user", "mata_kuliah", "jadwal_tetap__kelas")
+              .order_by("tanggal", "jam_mulai"))[:80]
+        return {"kelas": k.nama_tampil, "kode": k.kode, "dari": dari.isoformat(), "sampai": sampai.isoformat(),
+                "jadwal": [_ringkas_publik(b) for b in qs] or "tidak ada jadwal (kosong)"}
+
+
+class InfoMataKuliah(AlatBaca):
+    nama = "info_mata_kuliah"
+    deskripsi = ("Cari mata kuliah (kode atau potongan nama): SKS, kelas yang mengambil, dosen pengampu per kelas, "
+                 "dan jadwal mingguannya di semester aktif. Pakai untuk 'siapa dosen PBO?', 'PBO kelas B hari apa?'.")
+    parameter = {"type": "object", "properties": {"kata_kunci": {"type": "string"}}, "required": ["kata_kunci"]}
+
+    def jalankan(self, user, arg):
+        kunci = str(arg.get("kata_kunci") or "").strip()
+        if not kunci:
+            raise ValueError("Isi kata_kunci.")
+        qs = MataKuliah.objects.filter(Q(kode__iexact=kunci) | Q(nama__icontains=kunci))
+        if not qs.exists():
+            qs = MataKuliah.objects.all()
+            for kata in kunci.split():
+                qs = qs.filter(nama__icontains=kata)
+        if not qs.exists():   # singkatan, mis. "PBO" -> Pemrograman Berorientasi Objek
+            singkat = kunci.replace(".", "").upper()
+            qs = MataKuliah.objects.filter(pk__in=[m.pk for m in MataKuliah.objects.only("nama")
+                                                   if "".join(w[0] for w in m.nama.split()).upper() == singkat])
+        semester = Semester.aktif_sekarang()
+        hasil = []
+        for mk in qs[:8]:
+            per_kelas = {}
+            for p in mk.pengampu.select_related("dosen", "kelas__prodi").order_by("kelas__kode"):
+                per_kelas.setdefault(p.kelas.kode, {"kelas": p.kelas.nama_tampil, "dosen": [], "jadwal": []})
+                per_kelas[p.kelas.kode]["dosen"].append(p.dosen.nama)
+            for j in JadwalTetap.objects.filter(mata_kuliah=mk, semester=semester,
+                                                status__in=StatusBooking.menempati_slot()).select_related(
+                    "ruangan", "kelas__prodi"):
+                kode = j.kelas.kode if j.kelas_id else "-"
+                per_kelas.setdefault(kode, {"kelas": j.kelas.nama_tampil if j.kelas_id else "-", "dosen": [],
+                                            "jadwal": []})
+                per_kelas[kode]["jadwal"].append(
+                    f"{j.nama_hari} {j.jam_mulai:%H:%M}-{j.jam_selesai:%H:%M} di {j.ruangan.nama}")
+            hasil.append({"kode": mk.kode, "nama": mk.nama, "sks": mk.sks, "kelas": list(per_kelas.values())})
+        return hasil or "mata kuliah tidak ditemukan"
 
 
 class CariWaktu(AlatBaca):
@@ -299,7 +502,7 @@ class CariWaktu(AlatBaca):
         if not durasi and pertemuan:
             durasi = int(waktu.durasi_jam(pertemuan[0].jam_mulai, pertemuan[0].jam_selesai) * 60)
         if not durasi and mk:
-            durasi = mk.sks * 50
+            durasi = mk.sks * 60 - 10   # 3 SKS = 3 sesi = 170 menit (07.30-10.20, termasuk jeda)
         dari = _tgl(arg, "tanggal_dari", waktu.hari_ini())
         sampai = _tgl(arg, "tanggal_sampai", dari + timedelta(days=13))
         mingguan = bool(arg.get("mingguan"))
@@ -714,7 +917,8 @@ class AjukanImpor(AlatUbah):
                 reverse("master:riwayat_impor"))
 
 
-SEMUA_ALAT = [JadwalSaya(), HariLibur(), DaftarRuangan(), JadwalRuangan(), RuangKosong(), DaftarKelas(),
+SEMUA_ALAT = [JadwalSaya(), HariLibur(), DaftarRuangan(), JadwalRuangan(), WaktuKosongRuangan(), RuangKosong(),
+              DaftarKelas(), CariOrang(), JadwalDosen(), JadwalKelas(), InfoMataKuliah(),
               CariWaktu(), DaftarSlotKonsultasi(), FormatCsvAlat(), AjukanBooking(), AjukanBatal(),
               AjukanPindahPertemuan(), AjukanJadwalTetap(), AjukanPindahJadwalTetap(), SusunSlotKonsultasi(), AmbilKonsultasi(),
               AjukanImpor()]

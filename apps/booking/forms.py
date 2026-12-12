@@ -56,14 +56,17 @@ class CariRuangForm(forms.Form):
     - Jam mulai kosong -> semua waktu kosong >= durasi (dulu tab "Pilih Ruangan").
     Rentang tanggal, gedung, ruangan, dan kapasitas semuanya opsional untuk mempersempit hasil.
     """
-    DURASI = [(30, "30 menit"), (60, "1 jam"), (90, "1,5 jam"), (100, "2 sesi (1 jam 40)"), (120, "2 jam"),
-              (150, "3 sesi (2 jam 30)"), (180, "3 jam"), (240, "4 jam")]
+    # 1 sesi = 50 menit + jeda 10 menit (lihat Data Master > Jam Kuliah). 2 sesi = sesi A-B 07.30-09.20,
+    # 3 sesi = sesi A-C 07.30-10.20, sama dengan blok kuliah 2 SKS / 3 SKS di jadwal.
+    DURASI = [(30, "30 menit"), (50, "1 sesi (50 menit)"), (60, "1 jam"), (90, "1,5 jam"),
+              (110, "2 sesi / 2 SKS (1 jam 50)"), (120, "2 jam"), (170, "3 sesi / 3 SKS (2 jam 50)"),
+              (180, "3 jam"), (240, "4 jam")]
     URUT = [("awal", "Paling cepat"), ("lama", "Kosong paling lama"), ("ruang", "Per ruangan")]
 
     tanggal = forms.DateField(widget=TanggalInput(), label="Tanggal")
     sampai = forms.DateField(required=False, widget=TanggalInput(), label="Sampai tanggal (opsional)")
     jam_mulai = forms.TimeField(required=False, widget=JamInput(), label="Jam mulai (opsional)")
-    durasi = forms.TypedChoiceField(choices=DURASI, coerce=int, initial=100, label="Durasi pemakaian")
+    durasi = forms.TypedChoiceField(choices=DURASI, coerce=int, initial=110, label="Durasi pemakaian")
     gedung = forms.ChoiceField(required=False, label="Gedung")
     ruangan = forms.ModelChoiceField(queryset=Ruangan.objects.filter(aktif=True), required=False,
                                      empty_label="Semua ruangan", label="Ruangan", widget=PilihRuanganSelect)

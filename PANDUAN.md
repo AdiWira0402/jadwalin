@@ -713,3 +713,15 @@ booking kelas gabungan/kelas lain, dan API data master.
 - **Booking oleh dosen**: pilihan mata kuliah hanya yang diampu. "Kelasku" berisi kelas yang diampu dan ikut tersaring
   sesuai mata kuliah. Kalau mata kuliah itu hanya diampu di satu kelas, kelas langsung terisi otomatis.
 - **Profil**: mata kuliah ditampilkan satu baris per mata kuliah, kelas (atau dosen) ditampilkan di bawahnya.
+
+## 20. AI membaca data publik (v1.2.2)
+
+- Alat baca baru di `apps/asisten/alat.py`: `jadwal_dosen`, `jadwal_kelas`, `info_mata_kuliah` (bisa singkatan, mis. "PBO"),
+  `cari_orang` (bisa nama panggilan, mis. "Trian"), `waktu_kosong_ruangan`, dan `jadwal_ruangan` dengan rentang tanggal.
+  Semua user boleh memakainya, karena jadwal, ruangan, kelas, dosen pengampu, dan pemesan adalah data publik.
+- Data pribadi (NIM/NIP, email, no HP) hanya ikut di hasil `cari_orang` kalau user-nya admin. Alat ubah (`ajukan_*`)
+  tetap mengikuti hak role, jadi AI tidak bisa melebihi hak user.
+- Instruksi sistem (`layanan.py`) mewajibkan AI memanggil alat untuk setiap pertanyaan jadwal, menolak permintaan data
+  pribadi dari non-admin, dan tidak pernah mengaku sudah mengubah data tanpa hasil sukses dari alat.
+- Durasi Cari Ruang mengikuti blok jam kuliah: 1 sesi = 50 menit + jeda 10 menit, 2 sesi = 110 menit (07.30-09.20),
+  3 sesi = 170 menit (07.30-10.20). AI memakai rumus yang sama untuk durasi dari SKS.

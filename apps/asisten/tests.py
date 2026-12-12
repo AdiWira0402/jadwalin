@@ -327,3 +327,50 @@ class ProsesLatarTes(DasarAI):
         c.force_login(self.mhs)
         r = c.post("/asisten/", {"pesan": "halo"}, HTTP_REFERER="http://testserver/asisten/")
         self.assertRedirects(r, "http://testserver/asisten/", fetch_redirect_response=False)
+
+
+class AksesDataPublikTes(DasarAI):
+    """AI boleh membaca jadwal siapa pun (data publik), tapi data pribadi hanya untuk admin."""
+
+    def jalan(self, user, nama, **arg):
+        return alat_untuk(user)[nama].jalankan(user, arg)
+
+    def test_mahasiswa_kelas_lain_bisa_melihat_jadwal_dosen_kelas_dan_ruangan(self):
+        u = self.mhs_lain
+        hasil = self.jalan(u, "jadwal_dosen", dosen=self.dosen.username, tanggal_dari=str(self.besok))
+        self.assertEqual(hasil["jadwal"][0]["ruangan"], "R101")
+        self.assertIn(self.dosen.nama, hasil["jadwal"][0]["dosen"])
+        hasil = self.jalan(u, "jadwal_kelas", kelas=self.kelas.kode, tanggal_dari=str(self.besok))
+        self.assertEqual(hasil["jadwal"][0]["mata_kuliah"], "Basis Data")
+        hasil = self.jalan(u, "jadwal_ruangan", ruangan="R101", tanggal_dari=str(self.besok),
+                           tanggal_sampai=str(self.besok + timedelta(days=14)))
+        self.assertEqual(len(hasil["terisi"]), 3)          # 3 pertemuan jadwal tetap
+        kosong = self.jalan(u, "waktu_kosong_ruangan", ruangan="R101", tanggal_dari=str(self.besok),
+                            tanggal_sampai=str(self.besok), durasi_menit=60)
+        self.assertTrue(all(not k["jam"].startswith("08:00") for k in kosong["kosong"]))
+
+    def test_info_mata_kuliah_dan_daftar_kelas(self):
+        hasil = self.jalan(self.mhs_lain, "info_mata_kuliah", kata_kunci="basis")
+        kelas = hasil[0]["kelas"][0]
+        self.assertIn(self.dosen.nama, kelas["dosen"])
+        self.assertTrue(kelas["jadwal"])
+        kode = [k["kelas"] for k in self.jalan(self.mhs_lain, "daftar_kelas", kata_kunci="IKI")]
+        self.assertIn(self.kelas.kode, kode)
+
+    def test_data_pribadi_hanya_untuk_admin(self):
+        self.mhs.email, self.mhs.no_hp = "mhs@contoh.id", "0812"
+        self.mhs.save()
+        biasa = self.jalan(self.mhs_lain, "cari_orang", kata_kunci=self.mhs.nama)[0]
+        self.assertNotIn("email", biasa)
+        self.assertNotIn("nomor_induk", biasa)
+        self.assertNotIn("no_hp", biasa)
+        admin = self.jalan(self.admin, "cari_orang", kata_kunci=self.mhs.nama)[0]
+        self.assertEqual((admin["email"], admin["no_hp"]), ("mhs@contoh.id", "0812"))
+        dosen = self.jalan(self.mhs_lain, "cari_orang", role="DOSEN")[0]
+        self.assertTrue(dosen["mengampu"])
+
+    def test_alat_ubah_tetap_mengikuti_hak(self):
+        self.assertNotIn("ajukan_booking", alat_untuk(self.mhs_lain))
+        self.assertNotIn("ajukan_impor", alat_untuk(self.dosen))
+        for nama in ["jadwal_dosen", "jadwal_kelas", "info_mata_kuliah", "cari_orang", "waktu_kosong_ruangan"]:
+            self.assertIn(nama, alat_untuk(self.mhs_lain))
