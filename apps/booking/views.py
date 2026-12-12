@@ -14,7 +14,7 @@ from apps.core import waktu
 from apps.core.akses import hanya_admin, perlu
 from apps.core.paginasi import halaman
 
-from .forms import AlasanForm, BookingRuangForm, CariRuangForm, CariWaktuRuangForm, SlotKonsultasiForm
+from .forms import AlasanForm, BookingRuangForm, CariRuangForm, SlotKonsultasiForm
 from .models import Booking, JadwalTetap, JenisBooking, Ruangan, SlotKonsultasi, StatusBooking
 from .services import BookingError, BookingService, DetailBooking
 
@@ -42,27 +42,12 @@ def _data_sesi():
 # ----------------------------------------------------------------------
 @boleh_booking_ruang
 def cari(request):
-    """Dua tab: "Pilih Waktu" (waktu diketahui -> ruangan kosong) dan
-    "Pilih Ruangan" (ruangan/gedung diketahui -> kapan kosong)."""
-    tab = "ruangan" if request.GET.get("tab") == "ruangan" else "waktu"
-    hasil = celah = None
-    hari_ini = waktu.hari_ini()
-    awal = {"tanggal": hari_ini, "jam_mulai": "07:30", "jam_selesai": "09:20"}
-    data_waktu = request.GET if tab == "waktu" and "tanggal" in request.GET else None
-    form = CariRuangForm(data_waktu, initial=awal)
-    if data_waktu and form.is_valid():
-        d = form.cleaned_data
-        hasil = BookingService().ruang_kosong(d["tanggal"], d["jam_mulai"], d["jam_selesai"],
-                                              d.get("kapasitas") or 0, d.get("gedung"))
-    data_ruang = request.GET if tab == "ruangan" and "dari" in request.GET else None
-    form_ruang = CariWaktuRuangForm(data_ruang, initial={"dari": hari_ini, "sampai": hari_ini + timedelta(days=6),
-                                                         "ruangan": request.GET.get("ruangan") or None})
-    if data_ruang and form_ruang.is_valid():
-        d = form_ruang.cleaned_data
-        celah = BookingService().waktu_kosong_ruangan(form_ruang.ruangan_qs(), d["dari"], d["sampai"], d["durasi"],
-                                                      d.get("jam_dari"), d.get("jam_sampai"), d.get("urut") or "awal")
-    return render(request, "booking/cari.html", {"tab": tab, "form": form, "hasil": hasil, "form_ruang": form_ruang,
-                                                 "celah": celah, "sesi": _data_sesi()})
+    """Cari Ruang: satu form. Jam mulai diisi = ruangan kosong di jam itu; kosong = semua waktu kosong."""
+    data = request.GET if "tanggal" in request.GET else None
+    form = CariRuangForm(data, initial={"tanggal": waktu.hari_ini(), "durasi": 100,
+                                        "ruangan": request.GET.get("ruangan") or None})
+    hasil = form.cari() if data and form.is_valid() else None
+    return render(request, "booking/cari.html", {"form": form, "hasil": hasil})
 
 
 # ----------------------------------------------------------------------

@@ -19,7 +19,8 @@
       <ul class="mk-daftar">
       {% for mk, ket in mk_terkait %}
         <li><b>{{ mk.nama }}</b> <small class="redup">{{ mk.kode }} · {{ mk.sks }} SKS</small><br>
-          <small>{% if user.role == "DOSEN" %}Kelas {{ ket.nama_tampil }}{% else %}Dosen: {{ ket }}{% endif %}</small></li>
+          <small>{% if user.role == "DOSEN" %}Kelas{% else %}Dosen{% endif %}:</small>
+          {% for k in ket %}<span class="lencana">{{ k }}</span>{% endfor %}</li>
       {% endfor %}
       </ul>
     {% else %}<p class="redup">Belum ada data mata kuliah.</p>{% endif %}

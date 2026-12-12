@@ -101,7 +101,7 @@ void main() {
       await ketukTab(tester, 'Cari Ruang');
     });
     await tester.runAsync(() async {
-      await tester.tap(find.text('Cari ruang kosong'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Cari'));
       await Future.delayed(const Duration(milliseconds: 400));
     });
     await tester.pump(const Duration(seconds: 1));

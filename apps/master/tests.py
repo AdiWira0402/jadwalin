@@ -128,13 +128,14 @@ class CariRuangTes(DasarTes):
         lama = BookingService().waktu_kosong_ruangan(Ruangan.objects.all(), self.besok, self.besok, 60, urut="lama")
         self.assertEqual(lama[0]["selesai"], time(23, 20))
         self.client.force_login(self.korti)
-        resp = self.client.get(reverse("booking:cari"), {"tab": "ruangan", "gedung": "A", "dari": self.besok,
-                                                         "sampai": self.besok, "durasi": 60, "urut": "awal"})
+        resp = self.client.get(reverse("booking:cari"), {"tanggal": self.besok, "gedung": "A", "durasi": 60})
         self.assertContains(resp, "waktu kosong")
         self.assertContains(resp, 'data-gedung="A"')
-        resp = self.client.get(reverse("booking:cari"), {"tab": "waktu", "tanggal": self.besok,
-                                                         "jam_mulai": "13:00", "jam_selesai": "14:00"})
+        resp = self.client.get(reverse("booking:cari"), {"tanggal": self.besok, "jam_mulai": "08:30", "durasi": 60})
+        self.assertContains(resp, "0 ruangan kosong")
+        resp = self.client.get(reverse("booking:cari"), {"tanggal": self.besok, "jam_mulai": "13:00", "durasi": 60})
         self.assertContains(resp, "1 ruangan kosong")
+        self.assertContains(resp, "jam_selesai=14:00")
 
 
 class BookingKelasBertingkatTes(DasarTes):
@@ -180,3 +181,50 @@ class ApiMasterTes(DasarTes):
         self.assertIn("password_baru", [x["nama"] for x in f["field"]])
         hk = {"HTTP_AUTHORIZATION": "Token " + Token.objects.create(user=self.korti).key}
         self.assertEqual(self.client.get("/api/v1/admin/master/", **hk).status_code, 403)
+
+
+class FiturV12Tes(DasarTes):
+    def _h(self, user):
+        from rest_framework.authtoken.models import Token
+
+        return {"HTTP_AUTHORIZATION": "Token " + Token.objects.get_or_create(user=user)[0].key}
+
+    def test_api_cari_ruang_dan_jadwal_ruangan(self):
+        from datetime import time
+
+        self.booking(self.korti, mulai=time(8), selesai=time(10))
+        h = self._h(self.dosen)
+        d = self.client.get("/api/v1/waktu-kosong/", {"dari": self.besok, "jam_mulai": "09:00", "durasi": 60}, **h).json()
+        self.assertEqual(d, [])
+        d = self.client.get("/api/v1/waktu-kosong/", {"dari": self.besok, "jam_mulai": "10:00", "durasi": 100}, **h).json()
+        self.assertEqual((d[0]["usul_mulai"], d[0]["usul_selesai"]), ("10:00", "11:40"))
+        d = self.client.get(f"/api/v1/ruangan/{self.r101.pk}/jadwal/", {"dari": self.besok, "sampai": self.besok}, **h).json()
+        self.assertEqual(len(d["jadwal"]), 1)
+
+    def test_konsultasi_dosen_lewat_api(self):
+        h = self._h(self.dosen)
+        r = self.client.post("/api/v1/konsultasi/saya/", {"tanggal": str(self.besok), "jam_mulai": "10:00",
+                                                          "jam_selesai": "11:00", "kuota": 3, "lokasi": "R. Dosen"},
+                             content_type="application/json", **h)
+        self.assertEqual(r.status_code, 201, r.content)
+        slot = self.client.get("/api/v1/konsultasi/saya/", **h).json()[0]
+        self.assertEqual(self.client.get(f"/api/v1/konsultasi/{slot['id']}/", **h).json(), [])
+        self.assertEqual(self.client.get("/api/v1/konsultasi/saya/", **self._h(self.mhs)).status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/v1/konsultasi/{slot['id']}/", **h).status_code, 200)
+
+    def test_master_filter_dan_urut(self):
+        h = self._h(self.admin)
+        d = self.client.get("/api/v1/admin/master/users/", {"role": "KORTI", "urut": "nama"}, **h).json()
+        self.assertEqual(d["total"], 2)
+        self.assertIn("role", [f["param"] for f in d["saringan"]["filter"]])
+        self.assertIn("angkatan", [u[0] for u in d["saringan"]["urut"]])
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("master:daftar", args=["users"]), {"urut": "role"}), "Urut: Role")
+
+    def test_profil_dosen_satu_baris_per_mk(self):
+        from apps.akademik.models import Pengampu
+
+        Pengampu.objects.create(dosen=self.dosen, mata_kuliah=self.mk, kelas=self.kelas_lain)
+        self.client.force_login(self.dosen)
+        html = self.client.get(reverse("akun:profil")).content.decode()
+        self.assertEqual(html.count("<b>Basis Data</b>"), 1)

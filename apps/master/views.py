@@ -40,7 +40,7 @@ def index(request):
 @hanya_admin
 def daftar(request, slug):
     e = _entitas(slug)
-    qs = e.saring(e.queryset(), request.GET)
+    qs = e.urutkan(e.saring(e.queryset(), request.GET), request.GET.get("urut"))
     page = halaman(request, qs, 50)
     baris = [{"obj": o, "sel": [(k.label, k.ambil(o), k.kecil) for k in e.kolom]} for o in page]
     pro = request.user.mode_profesional
@@ -59,6 +59,7 @@ def daftar(request, slug):
         "aksi": e.aksi_massal(), "fmt": e.format_csv, "total": qs.count(),
         "kelas_pilihan": Kelas.objects.select_related("prodi") if slug == "users" else [],
         "pakai_rentang": slug == "tanggal-libur",
+        "pilihan_urut": [(k, label) for k, label, _ in e.pilihan_urut], "urut": request.GET.get("urut", ""),
     })
 
 

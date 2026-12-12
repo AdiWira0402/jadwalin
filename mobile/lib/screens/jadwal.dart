@@ -124,7 +124,13 @@ class _JadwalScreenState extends State<JadwalScreen> {
 /// ketuk tanggal untuk melihat jadwalnya. "Buka minggu ini" memindahkan daftar mingguan ke minggu itu.
 class KalenderBulanSheet extends StatefulWidget {
   final DateTime awal;
-  const KalenderBulanSheet({super.key, required this.awal});
+
+  /// Judul di atas kalender (misalnya nama ruangan). Kosong = kalender jadwal saya.
+  final String? judul;
+
+  /// Sumber data. Kosong = jadwal milik user. Dipakai ulang untuk kalender ruangan di Cari Ruang.
+  final Future<List<Booking>> Function(DateTime dari, DateTime sampai)? muat;
+  const KalenderBulanSheet({super.key, required this.awal, this.judul, this.muat});
 
   @override
   State<KalenderBulanSheet> createState() => _KalenderBulanSheetState();
@@ -143,7 +149,8 @@ class _KalenderBulanSheetState extends State<KalenderBulanSheet> {
 
   void _muat() {
     final akhir = DateTime(_bulan.year, _bulan.month + 1, 0);
-    _data = context.read<Sesi>().api.jadwal(_bulan, akhir).then((daftar) {
+    final muat = widget.muat ?? context.read<Sesi>().api.jadwal;
+    _data = muat(_bulan, akhir).then((daftar) {
       final hasil = <DateTime, List<Booking>>{};
       for (final b in daftar) {
         if (b.status == 'DIBATALKAN' || b.status == 'DITOLAK') continue;
@@ -173,6 +180,11 @@ class _KalenderBulanSheetState extends State<KalenderBulanSheet> {
             final data = snap.data ?? {};
             final acara = data[_dipilih] ?? [];
             return Column(children: [
+              if (widget.judul != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(widget.judul!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                ),
               Row(children: [
                 IconButton(onPressed: () => _gantiBulan(-1), icon: const Icon(Icons.chevron_left)),
                 Expanded(
@@ -211,7 +223,8 @@ class _KalenderBulanSheetState extends State<KalenderBulanSheet> {
                     child: Text(DateFormat('EEEE, d MMMM', 'id').format(_dipilih),
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
-                  TextButton(onPressed: () => Navigator.pop(context, _dipilih), child: const Text('Buka minggu ini')),
+                  if (widget.muat == null)
+                    TextButton(onPressed: () => Navigator.pop(context, _dipilih), child: const Text('Buka minggu ini')),
                 ]),
               ),
               Expanded(

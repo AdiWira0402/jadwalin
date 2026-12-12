@@ -38,23 +38,6 @@ class RentangWaktuMixin:
         return data
 
 
-class CariRuangForm(RentangWaktuMixin, forms.Form):
-    tanggal = forms.DateField(widget=TanggalInput())
-    sesi = forms.ChoiceField(required=False, label="Sesi mulai")
-    sesi_selesai = forms.ChoiceField(required=False, label="Sesi selesai")
-    jam_mulai = forms.TimeField(widget=JamInput())
-    jam_selesai = forms.TimeField(widget=JamInput())
-    kapasitas = forms.IntegerField(min_value=0, required=False, label="Kapasitas minimal")
-    gedung = forms.ChoiceField(required=False)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        gedung = Ruangan.objects.filter(aktif=True).values_list("gedung", flat=True).distinct().order_by("gedung")
-        self.fields["gedung"].choices = [("", "Semua gedung")] + [(g, g) for g in gedung]
-        self.fields["sesi"].choices = pilihan_sesi("Opsional")
-        self.fields["sesi_selesai"].choices = pilihan_sesi("Opsional")
-
-
 class PilihRuanganSelect(forms.Select):
     """<option> diberi data-gedung supaya daftar ruangan bisa disaring per gedung di browser."""
 
@@ -66,46 +49,58 @@ class PilihRuanganSelect(forms.Select):
         return opsi
 
 
-class CariWaktuRuangForm(forms.Form):
-    """Tab "Pilih Ruangan": ruangan/gedung sudah diketahui, cari kapan kosongnya."""
-    DURASI = [(30, "30 menit"), (60, "1 jam"), (90, "1,5 jam"), (120, "2 jam"), (180, "3 jam"), (240, "4 jam")]
+class CariRuangForm(forms.Form):
+    """Satu form Cari Ruang (v1.2).
+
+    - Jam mulai diisi  -> ruangan yang kosong mulai jam itu selama durasi (dulu tab "Pilih Waktu").
+    - Jam mulai kosong -> semua waktu kosong >= durasi (dulu tab "Pilih Ruangan").
+    Rentang tanggal, gedung, ruangan, dan kapasitas semuanya opsional untuk mempersempit hasil.
+    """
+    DURASI = [(30, "30 menit"), (60, "1 jam"), (90, "1,5 jam"), (100, "2 sesi (1 jam 40)"), (120, "2 jam"),
+              (150, "3 sesi (2 jam 30)"), (180, "3 jam"), (240, "4 jam")]
     URUT = [("awal", "Paling cepat"), ("lama", "Kosong paling lama"), ("ruang", "Per ruangan")]
 
+    tanggal = forms.DateField(widget=TanggalInput(), label="Tanggal")
+    sampai = forms.DateField(required=False, widget=TanggalInput(), label="Sampai tanggal (opsional)")
+    jam_mulai = forms.TimeField(required=False, widget=JamInput(), label="Jam mulai (opsional)")
+    durasi = forms.TypedChoiceField(choices=DURASI, coerce=int, initial=100, label="Durasi pemakaian")
+    gedung = forms.ChoiceField(required=False, label="Gedung")
     ruangan = forms.ModelChoiceField(queryset=Ruangan.objects.filter(aktif=True), required=False,
-                                     empty_label="Semua ruangan di gedung", label="Ruangan",
-                                     widget=PilihRuanganSelect)
-    gedung = forms.ChoiceField(required=False)
-    dari = forms.DateField(widget=TanggalInput(), label="Dari tanggal")
-    sampai = forms.DateField(widget=TanggalInput(), label="Sampai tanggal")
-    durasi = forms.TypedChoiceField(choices=DURASI, coerce=int, initial=60, label="Butuh minimal")
-    jam_dari = forms.TimeField(required=False, widget=JamInput(), label="Antara jam")
-    jam_sampai = forms.TimeField(required=False, widget=JamInput(), label="sampai jam")
+                                     empty_label="Semua ruangan", label="Ruangan", widget=PilihRuanganSelect)
+    kapasitas = forms.IntegerField(min_value=0, required=False, label="Kapasitas minimal")
     urut = forms.ChoiceField(choices=URUT, initial="awal", required=False, label="Urutkan")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         gedung = Ruangan.objects.filter(aktif=True).values_list("gedung", flat=True).distinct().order_by("gedung")
-        self.fields["gedung"].choices = [("", "Pilih gedung")] + [(g, g) for g in gedung]
+        self.fields["gedung"].choices = [("", "Semua gedung")] + [(g, g) for g in gedung]
 
     def clean(self):
         d = super().clean()
-        if not d.get("ruangan") and not d.get("gedung"):
-            raise forms.ValidationError("Pilih ruangan atau gedung dulu.")
-        dari, sampai = d.get("dari"), d.get("sampai")
+        dari, sampai = d.get("tanggal"), d.get("sampai")
         if dari and sampai:
             if sampai < dari:
                 self.add_error("sampai", "Tanggal akhir harus setelah tanggal awal.")
             elif (sampai - dari).days > 30:
                 self.add_error("sampai", "Rentang maksimal 31 hari.")
-        if d.get("jam_dari") and d.get("jam_sampai") and d["jam_sampai"] <= d["jam_dari"]:
-            self.add_error("jam_sampai", "Jam akhir harus setelah jam awal.")
         return d
 
     def ruangan_qs(self):
         d = self.cleaned_data
+        qs = Ruangan.objects.filter(aktif=True, kapasitas__gte=d.get("kapasitas") or 0)
         if d.get("ruangan"):
-            return Ruangan.objects.filter(pk=d["ruangan"].pk)
-        return Ruangan.objects.filter(gedung=d["gedung"])
+            return qs.filter(pk=d["ruangan"].pk)
+        if d.get("gedung"):
+            qs = qs.filter(gedung=d["gedung"])
+        return qs
+
+    def cari(self):
+        from .services import BookingService
+
+        d = self.cleaned_data
+        return BookingService().waktu_kosong_ruangan(
+            self.ruangan_qs(), d["tanggal"], d.get("sampai") or d["tanggal"], d["durasi"],
+            urut=d.get("urut") or "awal", jam_mulai=d.get("jam_mulai"))
 
 
 class BookingRuangForm(RentangWaktuMixin, forms.Form):
@@ -161,6 +156,14 @@ class BookingRuangForm(RentangWaktuMixin, forms.Form):
         else:
             self.fields["pilihan_kelas"].choices = [(self.KELASKU, "Satu kelas"), (self.GABUNGAN, "Kelas gabungan")]
         self.fields["pilihan_kelas"].initial = self.KELASKU
+        # Dosen: pilihan mata kuliah hanya yang diampu, dan peta MK -> kelas untuk menyaring "Kelasku" di browser.
+        self.peta_mk_kelas = {}
+        if user is not None and user.role == "DOSEN":
+            from apps.akademik.models import Pengampu
+
+            for mk_id, kelas_id in Pengampu.objects.filter(dosen=user).values_list("mata_kuliah_id", "kelas_id"):
+                self.peta_mk_kelas.setdefault(str(mk_id), []).append(str(kelas_id))
+            self.fields["mata_kuliah"].queryset = MataKuliah.objects.filter(pengampu__dosen=user).distinct()
         tipe, nama = user.pemakai_default()
         self.fields["pemakai_tipe"].initial = tipe
         if tipe == PemakaiTipe.KELAS and user.kelas_id:

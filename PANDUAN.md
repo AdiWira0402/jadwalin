@@ -697,3 +697,19 @@ field `kelas_tambahan` di `POST booking/` dan `POST jadwal-tetap/`.
 halaman impor + unduh baris gagal, Excel, alat AI banyak file, login NIM/NIP, Cari Ruang tab Pilih Ruangan,
 booking kelas gabungan/kelas lain, dan API data master.
 
+
+## 19. Versi 1.2
+
+- **Cari Ruang satu form** (web `booking/cari.html`, HP `cari_ruang.dart`): tanggal, jam mulai (opsional), durasi,
+  lalu "Filter lainnya" (sampai tanggal, gedung, ruangan, kapasitas, urutan). Jam mulai diisi = ruangan yang kosong
+  mulai jam itu selama durasi; kosong = semua waktu kosong. Satu mesin: `BookingService.waktu_kosong_ruangan(..., jam_mulai=)`.
+  Setiap hasil punya ikon kalender: di HP membuka kalender bulanan ruangan itu (`GET /api/v1/ruangan/<id>/jadwal/`),
+  di web membuka kalender beranda untuk gedung dan tanggal itu.
+- **Asisten (HP)**: menu titik tiga dirapikan (ikon, teks, centang sejajar).
+- **Data master**: daftar bisa difilter (role, kelas, angkatan, prodi, gedung, ...) dan diurutkan
+  (`Entitas.pilihan_urut`). Web: dropdown "Urut" di bagian Cari & filter. HP: ikon filter di daftar.
+- **Konsultasi dosen di HP**: menu Riwayat dosen diganti Konsultasi (Riwayat tetap ada di Profil). Dosen bisa membuka
+  slot, melihat peserta, dan menghapus slot. API: `GET|POST konsultasi/saya/`, `GET|DELETE konsultasi/<id>/`.
+- **Booking oleh dosen**: pilihan mata kuliah hanya yang diampu. "Kelasku" berisi kelas yang diampu dan ikut tersaring
+  sesuai mata kuliah. Kalau mata kuliah itu hanya diampu di satu kelas, kelas langsung terisi otomatis.
+- **Profil**: mata kuliah ditampilkan satu baris per mata kuliah, kelas (atau dosen) ditampilkan di bawahnya.

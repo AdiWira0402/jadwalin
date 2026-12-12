@@ -20,6 +20,8 @@
 
   {% with f=form.keperluan %}{% include "_bidang.html" %}{% endwith %}
   {% with f=form.mata_kuliah %}{% include "_bidang.html" %}{% endwith %}
+  {% if form.peta_mk_kelas %}{{ form.peta_mk_kelas|json_script:"peta-mk-kelas" }}
+  <p class="redup" id="info-kelas-mk" hidden style="margin:-.4rem 0 .8rem;font-size:.85rem"></p>{% endif %}
 
   {% with f=form.pemakai_tipe %}{% include "_bidang.html" %}{% endwith %}
   <div data-tampil-jika="pemakai_tipe=KELAS">
@@ -41,4 +43,35 @@
   {% endif %}
   <button class="tombol penuh" type="submit">{% ikon "cek" %} Booking sekarang</button>
 </form>
+{% if form.peta_mk_kelas %}
+<script>
+  // Dosen: pilih mata kuliah -> "Kelasku" hanya kelas yang diampu untuk MK itu.
+  // Kalau hanya satu kelas, langsung terisi (Dipakai oleh = Kelas, Kelasku) sehingga tidak perlu isi lagi.
+  (function () {
+    var peta = JSON.parse(document.getElementById("peta-mk-kelas").textContent);
+    var mk = document.getElementById("id_mata_kuliah"), kelas = document.getElementById("id_pemakai_kelas");
+    var info = document.getElementById("info-kelas-mk");
+    if (!mk || !kelas) return;
+    var semua = Array.prototype.slice.call(kelas.options).map(function (o) { return { v: o.value, t: o.text }; });
+    var pilihRadio = function (nama, nilai) {
+      var r = document.querySelector("input[name='" + nama + "'][value='" + nilai + "']");
+      if (r) { r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); }
+    };
+    var atur = function () {
+      var boleh = mk.value ? (peta[mk.value] || []) : null, pilih = kelas.value;
+      kelas.innerHTML = "";
+      semua.forEach(function (o) { if (!o.v || !boleh || boleh.indexOf(o.v) >= 0) kelas.add(new Option(o.t, o.v)); });
+      kelas.value = pilih; if (kelas.value !== pilih) kelas.value = "";
+      info.hidden = true;
+      if (boleh && boleh.length === 1) {
+        kelas.value = boleh[0];
+        pilihRadio("pemakai_tipe", "KELAS"); pilihRadio("pilihan_kelas", "KELASKU");
+        info.textContent = "Kelas otomatis: " + kelas.options[kelas.selectedIndex].text + " (dari mata kuliah).";
+        info.hidden = false;
+      }
+    };
+    mk.addEventListener("change", atur); atur();
+  })();
+</script>
+{% endif %}
 {% endblock %}

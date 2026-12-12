@@ -38,7 +38,7 @@ class PeranAdmin implements Peran {
 
 class PeranDosen implements Peran {
   @override
-  List<MenuTab> get menu => [MenuTab.jadwal, MenuTab.cariRuang, MenuTab.asisten, MenuTab.riwayat, MenuTab.profil];
+  List<MenuTab> get menu => [MenuTab.jadwal, MenuTab.cariRuang, MenuTab.asisten, MenuTab.konsultasi, MenuTab.profil];
 }
 
 class PeranMahasiswa implements Peran {

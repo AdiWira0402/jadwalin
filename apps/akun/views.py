@@ -73,9 +73,20 @@ def profil(request):
             messages.success(request, "Password berhasil diganti.")
             return redirect("akun:profil")
     return render(request, "akun/profil.html", {
-        "form": form, "buka_password": buka_password, "mk_terkait": _mata_kuliah_terkait(user),
+        "form": form, "buka_password": buka_password, "mk_terkait": _kelompokkan_mk(_mata_kuliah_terkait(user), user),
         "info": user.info_profil(),
     })
+
+
+def _kelompokkan_mk(daftar, user):
+    """[(mk, kelas/dosen), ...] -> [(mk, [teks, ...]), ...]: satu baris per mata kuliah."""
+    hasil = {}
+    for mk, ket in daftar:
+        teks = ket.nama_tampil if user.role == "DOSEN" else str(ket)
+        isi = hasil.setdefault(mk.pk, (mk, []))[1]
+        if teks not in isi:
+            isi.append(teks)
+    return list(hasil.values())
 
 
 @login_required

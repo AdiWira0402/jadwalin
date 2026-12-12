@@ -89,7 +89,7 @@ def daftar(request, slug):
     e = ENTITAS.get(slug)
     if not e:
         return Response({"detail": "Data tidak dikenal."}, status=404)
-    qs = e.saring(e.queryset(), request.query_params)
+    qs = e.urutkan(e.saring(e.queryset(), request.query_params), request.query_params.get("urut"))
     try:
         hal = max(1, int(request.query_params.get("halaman") or 1))
     except ValueError:
@@ -101,8 +101,13 @@ def daftar(request, slug):
         kolom = [(k.label, k.ambil(o)) for k in e.kolom]
         data.append({"id": o.pk, "judul": str(kolom[0][1]) if kolom else str(o),
                      "keterangan": " · ".join(str(v) for _, v in kolom[1:] if v not in (None, "", "-"))})
+    saringan = None
+    if hal == 1:   # pilihan filter & urutan cukup dikirim di halaman pertama
+        saringan = {"filter": [{"param": f["param"], "label": f["label"],
+                                "pilihan": [[str(v), str(t)] for v, t in f["pilihan"]]} for f in e.filter_aktif({})],
+                    "urut": [[k, label] for k, label, _ in e.pilihan_urut]}
     return Response({"judul": e.judul, "total": total, "halaman": hal,
-                     "ada_lagi": hal * PER_HALAMAN < total, "data": data})
+                     "ada_lagi": hal * PER_HALAMAN < total, "data": data, "saringan": saringan})
 
 
 @api_view(["GET", "POST", "DELETE"])

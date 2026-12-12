@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../services/push.dart';
+import '../models/pengguna.dart';
 import '../services/sesi.dart';
 import '../tema.dart';
 import 'beranda.dart';
@@ -67,9 +68,25 @@ class ProfilScreen extends StatelessWidget {
                 shape: const Border(),
                 title: Text(p.role == 'DOSEN' ? 'Mata kuliah yang diampu' : 'Mata kuliah kelasku'),
                 children: [
-                  for (final m in p.mataKuliahTerkait)
-                    ListTile(dense: true, title: Text(m.mataKuliah),
-                        subtitle: Text(m.kelasTampil ?? m.dosen ?? '')),
+                  // Satu baris per mata kuliah; kelas (atau dosen) yang terkait ditampilkan di bawahnya.
+                  for (final e in _perMataKuliah(p.mataKuliahTerkait).entries)
+                    ListTile(
+                      dense: true,
+                      title: Text(e.key, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(spacing: 4, runSpacing: 4, children: [
+                          for (final k in e.value)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: Warna.biruMuda, borderRadius: BorderRadius.circular(20)),
+                              child: Text(k, style: const TextStyle(fontSize: 12, color: Warna.biru)),
+                            ),
+                        ]),
+                      ),
+                      trailing: Text('${e.value.length} ${p.role == 'DOSEN' ? 'kelas' : 'dosen'}',
+                          style: const TextStyle(color: Warna.redup, fontSize: 12)),
+                    ),
                 ],
               ),
             ),
@@ -135,3 +152,15 @@ class ProfilScreen extends StatelessWidget {
     );
   }
 }
+
+/// Kelompokkan daftar (mata kuliah, kelas/dosen) menjadi {mata kuliah: [kelas/dosen, ...]}.
+Map<String, List<String>> _perMataKuliah(List<MataKuliahTerkait> daftar) {
+  final hasil = <String, List<String>>{};
+  for (final m in daftar) {
+    final isi = hasil.putIfAbsent(m.mataKuliah, () => []);
+    final label = m.kelasTampil ?? m.dosen;
+    if (label != null && label.isNotEmpty && !isi.contains(label)) isi.add(label);
+  }
+  return hasil;
+}
+

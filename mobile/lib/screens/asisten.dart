@@ -205,8 +205,26 @@ class _AsistenScreenState extends State<AsistenScreen> {
           PopupMenuButton<String>(
             onSelected: _menu,
             itemBuilder: (_) => [
-              CheckedPopupMenuItem(value: 'mode', checked: _mode == 'LANGSUNG', child: const Text('Langsung jalankan')),
-              const PopupMenuItem(value: 'hapus', child: Text('Hapus riwayat')),
+              // Semua item memakai susunan yang sama (ikon - teks - penanda) supaya sejajar.
+              PopupMenuItem(
+                value: 'mode',
+                child: Row(children: [
+                  const Icon(Icons.bolt_outlined, size: 20),
+                  const SizedBox(width: 12),
+                  const Expanded(child: Text('Langsung jalankan')),
+                  Icon(_mode == 'LANGSUNG' ? Icons.check_box : Icons.check_box_outline_blank,
+                      size: 20, color: _mode == 'LANGSUNG' ? Warna.biru : Warna.redup),
+                ]),
+              ),
+              const PopupMenuItem(
+                value: 'hapus',
+                child: Row(children: [
+                  Icon(Icons.delete_outline, size: 20),
+                  SizedBox(width: 12),
+                  Expanded(child: Text('Hapus riwayat')),
+                  SizedBox(width: 20),
+                ]),
+              ),
             ],
           ),
         ],

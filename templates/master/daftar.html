@@ -15,7 +15,7 @@
 </div>
 {% if e.keterangan %}<p class="redup">{{ e.keterangan }}</p>{% endif %}
 
-<details class="saringan-lipat" data-buka-desktop {% if q or request.GET.role or request.GET.prodi or request.GET.kelas or request.GET.angkatan or request.GET.gedung %}open{% endif %}>
+<details class="saringan-lipat" data-buka-desktop {% if q or request.GET.role or request.GET.prodi or request.GET.kelas or request.GET.angkatan or request.GET.gedung or request.GET.urut %}open{% endif %}>
 <summary>{% ikon "filter" %} Cari &amp; filter</summary>
 <form method="get" class="saringan" data-otomatis>
   <div class="cari">{% ikon "search" %}<input name="q" value="{{ q }}" placeholder="Cari {{ e.judul|lower }}..."></div>
@@ -23,6 +23,10 @@
     <select class="filter-pilih" name="{{ f.param }}" aria-label="{{ f.label }}"><option value="">{{ f.label }}: semua</option>
       {% for v, l in f.pilihan %}<option value="{{ v }}" {% if v|stringformat:"s" == f.nilai %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
   {% endfor %}
+  {% if pilihan_urut %}
+    <select class="filter-pilih" name="urut" aria-label="Urutkan"><option value="">Urutkan: bawaan</option>
+      {% for k, l in pilihan_urut %}<option value="{{ k }}" {% if k == urut %}selected{% endif %}>Urut: {{ l }}</option>{% endfor %}</select>
+  {% endif %}
   {% if pakai_rentang %}
     <input type="date" name="dari" value="{{ request.GET.dari }}" aria-label="Dari tanggal" title="Dari tanggal">
     <input type="date" name="sampai" value="{{ request.GET.sampai }}" aria-label="Sampai tanggal" title="Sampai tanggal">

@@ -118,31 +118,51 @@ def ruang_kosong(request):
 @api_view(["GET"])
 @permission_classes(IZIN)
 def waktu_kosong(request):
-    """Tab "Pilih Ruangan": ?ruangan=<id> atau ?gedung=..&dari=YYYY-MM-DD&sampai=..&durasi=60&urut=awal|lama|ruang"""
-    from datetime import timedelta
+    """Cari Ruang (v1.2): ?dari=YYYY-MM-DD&sampai=..&durasi=100&jam_mulai=HH:MM(opsional)
+    &gedung=..&ruangan=<id>&kapasitas=..&urut=awal|lama|ruang. Jam mulai kosong = semua waktu kosong."""
 
     p = request.query_params
     try:
         dari = waktu.parse_tanggal(p["dari"]) if p.get("dari") else waktu.hari_ini()
-        sampai = waktu.parse_tanggal(p["sampai"]) if p.get("sampai") else dari + timedelta(days=6)
+        sampai = waktu.parse_tanggal(p["sampai"]) if p.get("sampai") else dari
         durasi = int(p.get("durasi") or 60)
-        jam_dari = waktu.parse_jam(p["jam_dari"]) if p.get("jam_dari") else None
-        jam_sampai = waktu.parse_jam(p["jam_sampai"]) if p.get("jam_sampai") else None
+        jam_mulai = waktu.parse_jam(p["jam_mulai"]) if p.get("jam_mulai") else None
+        kapasitas = int(p.get("kapasitas") or 0)
     except (ValueError, IndexError):
         return Response({"detail": "Format tanggal YYYY-MM-DD, jam HH:MM, durasi dalam menit."}, status=400)
+    if sampai < dari:
+        return Response({"detail": "Tanggal akhir harus setelah tanggal awal."}, status=400)
     sampai = min(sampai, dari + timedelta(days=30))
+    rs = Ruangan.objects.filter(aktif=True, kapasitas__gte=kapasitas)
     if p.get("ruangan"):
-        rs = Ruangan.objects.filter(pk=p["ruangan"])
+        rs = rs.filter(pk=p["ruangan"])
     elif p.get("gedung"):
-        rs = Ruangan.objects.filter(gedung=p["gedung"])
-    else:
-        return Response({"detail": "Pilih ruangan atau gedung."}, status=400)
-    celah = BookingService().waktu_kosong_ruangan(rs, dari, sampai, max(durasi, 10), jam_dari, jam_sampai,
-                                                  p.get("urut") or "awal")
+        rs = rs.filter(gedung=p["gedung"])
+    celah = BookingService().waktu_kosong_ruangan(rs, dari, sampai, max(durasi, 10), urut=p.get("urut") or "awal",
+                                                  jam_mulai=jam_mulai)
     return Response([{"ruangan": RuanganSerializer(c["ruangan"]).data, "tanggal": c["tanggal"],
                       "hari": waktu.hari_dari(c["tanggal"]), "mulai": c["mulai"].strftime("%H:%M"),
-                      "selesai": c["selesai"].strftime("%H:%M"), "menit": c["menit"], "durasi": c["durasi"]}
+                      "selesai": c["selesai"].strftime("%H:%M"), "menit": c["menit"], "durasi": c["durasi"],
+                      "usul_mulai": c["usul_mulai"].strftime("%H:%M"), "usul_selesai": c["usul_selesai"].strftime("%H:%M")}
                      for c in celah])
+
+
+@api_view(["GET"])
+@permission_classes(IZIN)
+def jadwal_ruangan(request, pk):
+    """Semua pemakaian satu ruangan di rentang tanggal (untuk kalender ruangan). ?dari=&sampai= (maks 62 hari)."""
+    r = get_object_or_404(Ruangan, pk=pk)
+    try:
+        dari = _tanggal(request.query_params.get("dari"), waktu.hari_ini())
+        sampai = _tanggal(request.query_params.get("sampai"), dari + timedelta(days=30))
+    except ValueError as e:
+        return Response({"detail": str(e)}, status=400)
+    if (sampai - dari).days > 62 or sampai < dari:
+        return Response({"detail": "Rentang maksimal 62 hari."}, status=400)
+    qs = (Booking.objects.filter(resource_id=r.pk, tanggal__range=(dari, sampai),
+                                 status__in=StatusBooking.menempati_slot() + [StatusBooking.ANTRE])
+          .select_related("resource", "user", "mata_kuliah").order_by("tanggal", "jam_mulai"))
+    return Response({"ruangan": RuanganSerializer(r).data, "jadwal": BookingSerializer(qs, many=True).data})
 
 
 @api_view(["GET", "POST"])
@@ -202,6 +222,47 @@ def konsultasi(request):
           .annotate(terisi=Count("booking", filter=Q(booking__status__in=StatusBooking.menempati_slot())))
           .order_by("tanggal", "jam_mulai"))
     return Response(SlotSerializer(qs[:200], many=True).data)
+
+
+@api_view(["GET", "POST"])
+@permission_classes(IZIN)
+def konsultasi_saya(request):
+    """Dosen: GET slot miliknya yang akan datang, POST buka slot baru
+    {tanggal, jam_mulai, jam_selesai, kuota, lokasi, mata_kuliah?, kode_akses?}."""
+    from apps.booking.forms import SlotKonsultasiForm
+
+    u = request.user
+    if u.role != "DOSEN":
+        return Response({"detail": "Khusus dosen."}, status=403)
+    if request.method == "POST":
+        data = {k: ("" if v is None else str(v)) for k, v in request.data.items()}
+        form = SlotKonsultasiForm(data, dosen=u)
+        if not form.is_valid():
+            pesan = " ".join(m for v in form.errors.values() for m in v)
+            return Response({"detail": pesan or "Periksa lagi isian."}, status=400)
+        slot = form.save(commit=False)
+        slot.dosen, slot.nama = u, f"Konsultasi {u.nama}"
+        slot.save()
+        return Response({"id": slot.pk, "pesan": "Slot konsultasi dibuka."}, status=201)
+    qs = (SlotKonsultasi.objects.filter(dosen=u, tanggal__gte=waktu.hari_ini()).select_related("dosen", "mata_kuliah")
+          .annotate(terisi=Count("booking", filter=Q(booking__status__in=StatusBooking.menempati_slot())))
+          .order_by("tanggal", "jam_mulai"))
+    return Response(SlotSerializer(qs[:200], many=True).data)
+
+
+@api_view(["GET", "DELETE"])
+@permission_classes(IZIN)
+def konsultasi_detail(request, pk):
+    """Dosen: GET peserta slot miliknya, DELETE hapus slot."""
+    slot = get_object_or_404(SlotKonsultasi, pk=pk, dosen=request.user)
+    if request.method == "DELETE":
+        slot.delete()
+        return Response({"pesan": "Slot konsultasi dihapus."})
+    peserta = Booking.objects.filter(resource=slot).select_related("user__kelas__prodi").order_by("dibuat_pada", "id")
+    return Response([{"nama": b.user.nama, "nomor_induk": b.user.nomor_induk,
+                      "kelas": b.user.kelas.nama_tampil if b.user.kelas_id else "",
+                      "status": b.status, "status_tampil": b.status_tampil, "keperluan": b.keperluan}
+                     for b in peserta])
 
 
 @api_view(["POST"])

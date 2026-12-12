@@ -64,6 +64,8 @@ class Entitas(ABC):
     format_csv = None
     urut = None
     keterangan = ""
+    # Pilihan urutan di daftar: (kunci, label, [field order_by]). Kosong = memakai urutan bawaan saja.
+    pilihan_urut = []
 
     # --- form ---------------------------------------------------------------
     def form_class(self, obj=None):
@@ -85,6 +87,12 @@ class Entitas(ABC):
             nilai = params.get(f.param)
             if nilai not in (None, ""):
                 qs = qs.filter(**{f.lookup: nilai})
+        return qs
+
+    def urutkan(self, qs, kunci):
+        for k, _, fields in self.pilihan_urut:
+            if k == kunci:
+                return qs.order_by(*fields)
         return qs
 
     def filter_aktif(self, params):
@@ -139,6 +147,7 @@ class JurusanEntitas(Entitas):
 
 class ProdiEntitas(Entitas):
     slug, judul, model = "prodi", "Prodi", Prodi
+    pilihan_urut = [("kode", "Kode", ["kode"]), ("nama", "Nama", ["nama"]), ("jurusan", "Jurusan", ["jurusan__nama", "kode"])]
     fields = ["kode", "nama", "jurusan"]
     kolom = [Kolom("Kode", lambda o: o.kode), Kolom("Nama", lambda o: o.nama), Kolom("Jurusan", lambda o: o.jurusan.nama, True)]
     cari = ["kode", "nama"]
@@ -151,6 +160,10 @@ class ProdiEntitas(Entitas):
 
 class KelasEntitas(Entitas):
     slug, judul, model = "kelas", "Kelas", Kelas
+    pilihan_urut = [("prodi", "Prodi", ["prodi__kode", "-angkatan", "label"]),
+                    ("angkatan", "Angkatan terbaru", ["-angkatan", "prodi__kode", "label"]),
+                    ("angkatan_lama", "Angkatan terlama", ["angkatan", "prodi__kode", "label"]),
+                    ("anggota", "Anggota terbanyak", ["-jml_anggota", "kode"])]
     fields = ["prodi", "angkatan", "label"]
     kolom = [Kolom("Kelas", lambda o: o.nama_tampil), Kolom("Kode", lambda o: o.kode, True),
              Kolom("Angkatan", lambda o: o.angkatan), Kolom("Anggota", lambda o: o.jml_anggota)]
@@ -169,6 +182,8 @@ class KelasEntitas(Entitas):
 
 class MataKuliahEntitas(Entitas):
     slug, judul, model = "mata-kuliah", "Mata Kuliah", MataKuliah
+    pilihan_urut = [("kode", "Kode", ["kode"]), ("nama", "Nama", ["nama"]), ("sks", "SKS terbanyak", ["-sks", "kode"]),
+                    ("prodi", "Prodi", ["prodi__kode", "kode"])]
     fields = ["kode", "nama", "sks", "prodi"]
     kolom = [Kolom("Kode", lambda o: o.kode), Kolom("Nama", lambda o: o.nama), Kolom("SKS", lambda o: o.sks, True),
              Kolom("Prodi", lambda o: o.prodi.kode if o.prodi_id else "-", True)]
@@ -186,6 +201,9 @@ class MataKuliahEntitas(Entitas):
 
 class RuanganEntitas(Entitas):
     slug, judul, model = "ruangan", "Ruangan", Ruangan
+    pilihan_urut = [("gedung", "Gedung", ["gedung", "nama"]), ("nama", "Nama", ["nama"]),
+                    ("kapasitas", "Kapasitas terbesar", ["-kapasitas", "nama"]),
+                    ("kapasitas_kecil", "Kapasitas terkecil", ["kapasitas", "nama"])]
     fields = ["nama", "gedung", "kapasitas", "fasilitas", "aktif"]
     kolom = [Kolom("Nama", lambda o: o.nama), Kolom("Gedung", lambda o: o.gedung),
              Kolom("Kapasitas", lambda o: o.kapasitas), Kolom("Fasilitas", lambda o: o.fasilitas or "-", True),
@@ -239,6 +257,10 @@ class FormUser(forms.ModelForm):
 
 class UserEntitas(Entitas):
     slug, judul, model = "users", "Users", User
+    pilihan_urut = [("nama", "Nama A-Z", ["nama"]), ("username", "Username", ["username"]),
+                    ("role", "Role", ["role", "nama"]), ("kelas", "Kelas", ["kelas__kode", "nama"]),
+                    ("angkatan", "Angkatan terbaru", ["-kelas__angkatan", "kelas__kode", "nama"]),
+                    ("baru", "Terakhir ditambah", ["-date_joined"])]
     kolom = [Kolom("Nama", lambda o: o.nama), Kolom("Username", lambda o: o.username, True),
              Kolom("Nomor induk", lambda o: o.nomor_induk, True), Kolom("Role", lambda o: o.get_role_display()),
              Kolom("Kelas", lambda o: o.kelas.nama_tampil if o.kelas_id else "-"),
@@ -293,6 +315,9 @@ class UserEntitas(Entitas):
 
 class PengampuEntitas(Entitas):
     slug, judul, model = "pengampu", "Pengampu", Pengampu
+    pilihan_urut = [("dosen", "Dosen", ["dosen__nama", "mata_kuliah__kode"]),
+                    ("mk", "Mata kuliah", ["mata_kuliah__kode", "kelas__kode"]),
+                    ("kelas", "Kelas", ["kelas__kode", "mata_kuliah__kode"])]
     fields = ["dosen", "mata_kuliah", "kelas"]
     kolom = [Kolom("Dosen", lambda o: o.dosen.nama), Kolom("Mata kuliah", lambda o: f"{o.mata_kuliah.kode} {o.mata_kuliah.nama}"),
              Kolom("Kelas", lambda o: o.kelas.nama_tampil)]
@@ -320,6 +345,7 @@ class JamKuliahEntitas(Entitas):
 
 class SemesterEntitas(Entitas):
     slug, judul, model = "semester", "Semester", Semester
+    pilihan_urut = [("baru", "Terbaru", ["-tanggal_mulai"]), ("lama", "Terlama", ["tanggal_mulai"])]
     fields = ["nama", "tanggal_mulai", "tanggal_selesai", "aktif"]
     widgets = {"tanggal_mulai": TanggalInput(), "tanggal_selesai": TanggalInput()}
     kolom = [Kolom("Nama", lambda o: o.nama), Kolom("Mulai", lambda o: f"{o.tanggal_mulai:%d-%m-%Y}"),
@@ -331,6 +357,7 @@ class SemesterEntitas(Entitas):
 
 class TanggalLiburEntitas(Entitas):
     slug, judul, model = "tanggal-libur", "Tanggal Libur", TanggalLibur
+    pilihan_urut = [("lama", "Tanggal terlama", ["tanggal"]), ("baru", "Tanggal terbaru", ["-tanggal"])]
     fields = ["tanggal", "keterangan"]
     widgets = {"tanggal": TanggalInput()}
     kolom = [Kolom("Tanggal", lambda o: waktu.tanggal_panjang(o.tanggal)), Kolom("Keterangan", lambda o: o.keterangan)]

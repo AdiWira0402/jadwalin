@@ -10,112 +10,207 @@ import '../services/sesi.dart';
 import '../tema.dart';
 import '../widgets/umum.dart';
 import 'beranda.dart';
+import 'jadwal.dart';
 
 String _jam(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-/// Cari Ruang dengan dua tab:
-/// - Pilih Waktu   : waktu sudah diketahui -> ruangan mana yang kosong.
-/// - Pilih Ruangan : ruangan/gedung sudah diketahui -> kapan kosongnya.
-class CariRuangScreen extends StatelessWidget {
+/// Cari Ruang (v1.2): satu form ringkas.
+/// - Jam mulai diisi  -> ruangan yang kosong mulai jam itu selama durasi.
+/// - Jam mulai kosong -> semua waktu kosong (bisa dipersempit dengan gedung/ruangan/rentang tanggal).
+/// Ikon kalender di setiap hasil membuka jadwal ruangan itu sebulan.
+class CariRuangScreen extends StatefulWidget {
   const CariRuangScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Cari Ruang'),
-            actions: const [TombolNotif()],
-            bottom: const TabBar(tabs: [
-              Tab(icon: Icon(Icons.schedule), text: 'Pilih Waktu'),
-              Tab(icon: Icon(Icons.meeting_room_outlined), text: 'Pilih Ruangan'),
-            ]),
-          ),
-          body: const TabBarView(children: [_TabPilihWaktu(), _TabPilihRuangan()]),
-        ),
-      );
+  State<CariRuangScreen> createState() => _CariRuangScreenState();
 }
 
-/// Tab 1: cari ruang kosong pada tanggal dan jam tertentu, lalu booking.
-class _TabPilihWaktu extends StatefulWidget {
-  const _TabPilihWaktu();
+class _CariRuangScreenState extends State<CariRuangScreen> {
+  static const _durasi = {30: '30 menit', 60: '1 jam', 90: '1,5 jam', 100: '2 sesi', 120: '2 jam', 150: '3 sesi',
+      180: '3 jam', 240: '4 jam'};
+  static const _urut = {'awal': 'Paling cepat', 'lama': 'Kosong paling lama', 'ruang': 'Per ruangan'};
 
-  @override
-  State<_TabPilihWaktu> createState() => _TabPilihWaktuState();
-}
-
-class _TabPilihWaktuState extends State<_TabPilihWaktu> with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
+  late final Future<List<Ruangan>> _semuaRuangan =
+      context.read<Sesi>().api.ruangan().catchError((_) => <Ruangan>[]);   // daftar pilihan saja, gagal = kosong
   DateTime _tanggal = DateTime.now();
-  TimeOfDay _mulai = const TimeOfDay(hour: 8, minute: 0);
-  TimeOfDay _selesai = const TimeOfDay(hour: 10, minute: 0);
+  DateTime? _sampai;
+  TimeOfDay? _jamMulai;
+  int _menit = 100;
+  String? _gedung;
+  int? _ruangan;
+  String _urutan = 'awal';
   final _kapasitas = TextEditingController();
-  Future<List<Ruangan>>? _hasil;
+  Future<List<CelahKosong>>? _hasil;
 
   void _cari() {
-    if (_selesai.hour * 60 + _selesai.minute <= _mulai.hour * 60 + _mulai.minute) {
-      tampilkanPesan(context, 'Jam selesai harus setelah jam mulai.', galat: true);
-      return;
-    }
-    final hasil = context
-        .read<Sesi>()
-        .api
-        .ruangKosong(_tanggal, _jam(_mulai), _jam(_selesai), kapasitas: int.tryParse(_kapasitas.text) ?? 0);
     setState(() {
-      _hasil = hasil;
+      _hasil = context.read<Sesi>().api.waktuKosong(
+            dari: _tanggal, sampai: _sampai, durasi: _menit, jamMulai: _jamMulai == null ? null : _jam(_jamMulai!),
+            ruangan: _ruangan, gedung: _gedung, kapasitas: int.tryParse(_kapasitas.text) ?? 0, urut: _urutan);
     });
   }
 
-  Future<void> _pilihTanggal() async {
+  Future<void> _pilihTanggal({bool akhir = false}) async {
+    final awal = akhir ? (_sampai ?? _tanggal) : _tanggal;
     final t = await showDatePicker(
         context: context,
-        initialDate: _tanggal,
-        firstDate: DateTime.now().subtract(const Duration(days: 1)),
-        lastDate: DateTime.now().add(const Duration(days: 180)));
-    if (t != null) setState(() => _tanggal = t);
+        initialDate: awal,
+        firstDate: akhir ? _tanggal : DateTime.now().subtract(const Duration(days: 1)),
+        lastDate: akhir ? _tanggal.add(const Duration(days: 30)) : DateTime.now().add(const Duration(days: 180)));
+    if (t == null) return;
+    setState(() {
+      if (akhir) {
+        _sampai = t;
+      } else {
+        _tanggal = t;
+        if (_sampai != null && (_sampai!.isBefore(t) || _sampai!.difference(t).inDays > 30)) _sampai = null;
+      }
+    });
   }
 
-  Future<void> _pilihJam(bool mulai) async {
-    final t = await showTimePicker(context: context, initialTime: mulai ? _mulai : _selesai,
+  Future<void> _pilihJam() async {
+    final t = await showTimePicker(context: context, initialTime: _jamMulai ?? const TimeOfDay(hour: 7, minute: 30),
         builder: (c, w) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: w!));
-    if (t != null) setState(() => mulai ? _mulai = t : _selesai = t);
+    if (t != null) setState(() => _jamMulai = t);
   }
+
+  void _kalenderRuangan(Ruangan r, DateTime awal) => showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => KalenderBulanSheet(
+          awal: awal,
+          judul: '${r.nama} · ${r.gedung}',
+          muat: (dari, sampai) => context.read<Sesi>().api.jadwalRuangan(r.id, dari, sampai),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final pengguna = context.watch<Sesi>().pengguna!;
-    return ListView(padding: const EdgeInsets.all(14), children: [
+    final fmt = DateFormat('EEE, d MMM', 'id');
+    final adaFilter = _sampai != null || _gedung != null || _ruangan != null || _kapasitas.text.isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cari Ruang'), actions: const [TombolNotif()]),
+      body: ListView(padding: const EdgeInsets.all(14), children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
             child: Column(children: [
-              _Pilihan(ikon: Icons.event, label: 'Tanggal',
-                  nilai: DateFormat('EEEE, d MMM yyyy', 'id').format(_tanggal), onTap: _pilihTanggal),
+              _Pilihan(ikon: Icons.event, label: 'Tanggal', nilai: DateFormat('EEEE, d MMM yyyy', 'id').format(_tanggal),
+                  onTap: _pilihTanggal),
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: _Pilihan(ikon: Icons.schedule, label: 'Mulai', nilai: _jam(_mulai), onTap: () => _pilihJam(true))),
+                Expanded(
+                  child: _Pilihan(
+                    ikon: Icons.schedule,
+                    label: 'Jam mulai',
+                    nilai: _jamMulai == null ? 'Bebas' : _jam(_jamMulai!),
+                    onTap: _pilihJam,
+                    hapus: _jamMulai == null ? null : () => setState(() => _jamMulai = null),
+                  ),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: _Pilihan(ikon: Icons.schedule, label: 'Selesai', nilai: _jam(_selesai), onTap: () => _pilihJam(false))),
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _menit,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Durasi', prefixIcon: Icon(Icons.timelapse)),
+                    items: [for (final e in _durasi.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                    onChanged: (v) => setState(() => _menit = v ?? 100),
+                  ),
+                ),
               ]),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _kapasitas,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Kapasitas minimal (opsional)', prefixIcon: Icon(Icons.groups_outlined)),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  initiallyExpanded: adaFilter,
+                  leading: const Icon(Icons.tune, color: Warna.biru),
+                  title: Text(adaFilter ? 'Filter lainnya (aktif)' : 'Filter lainnya',
+                      style: const TextStyle(color: Warna.biru, fontWeight: FontWeight.w600, fontSize: 14)),
+                  children: [
+                    _Pilihan(
+                      ikon: Icons.date_range,
+                      label: 'Sampai tanggal (opsional)',
+                      nilai: _sampai == null ? 'Hanya tanggal di atas' : fmt.format(_sampai!),
+                      onTap: () => _pilihTanggal(akhir: true),
+                      hapus: _sampai == null ? null : () => setState(() => _sampai = null),
+                    ),
+                    const SizedBox(height: 10),
+                    FutureBuilder<List<Ruangan>>(
+                      future: _semuaRuangan,
+                      builder: (context, snap) {
+                        final semua = snap.data ?? <Ruangan>[];
+                        final gedung = {for (final r in semua) r.gedung}.toList()..sort();
+                        final ruangan = [for (final r in semua) if (_gedung == null || r.gedung == _gedung) r];
+                        return Column(children: [
+                          DropdownButtonFormField<String?>(
+                            initialValue: _gedung,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'Gedung', prefixIcon: Icon(Icons.apartment)),
+                            items: [
+                              const DropdownMenuItem(value: null, child: Text('Semua gedung')),
+                              for (final g in gedung) DropdownMenuItem(value: g, child: Text(g)),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _gedung = v;
+                              _ruangan = null;
+                            }),
+                          ),
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<int?>(
+                            key: ValueKey(_gedung),
+                            initialValue: _ruangan,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'Ruangan', prefixIcon: Icon(Icons.meeting_room_outlined)),
+                            items: [
+                              const DropdownMenuItem(value: null, child: Text('Semua ruangan')),
+                              for (final r in ruangan)
+                                DropdownMenuItem(value: r.id, child: Text('${r.nama} · ${r.kapasitas} kursi', overflow: TextOverflow.ellipsis)),
+                            ],
+                            onChanged: (v) => setState(() => _ruangan = v),
+                          ),
+                        ]);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _kapasitas,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Kapasitas min.', prefixIcon: Icon(Icons.groups_outlined)),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _urutan,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Urutkan'),
+                          items: [for (final e in _urut.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                          onChanged: (v) {
+                            setState(() => _urutan = v ?? 'awal');
+                            if (_hasil != null) _cari();
+                          },
+                        ),
+                      ),
+                    ]),
+                  ],
+                ),
               ),
-              const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton.icon(onPressed: _cari, icon: const Icon(Icons.search), label: const Text('Cari ruang kosong')),
+                child: FilledButton.icon(onPressed: _cari, icon: const Icon(Icons.search), label: const Text('Cari')),
               ),
+              const SizedBox(height: 8),
             ]),
           ),
         ),
         if (_hasil != null)
-          FutureBuilder<List<Ruangan>>(
+          FutureBuilder<List<CelahKosong>>(
             future: _hasil,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
@@ -126,27 +221,36 @@ class _TabPilihWaktuState extends State<_TabPilihWaktu> with AutomaticKeepAliveC
               }
               final data = snap.data!;
               if (data.isEmpty) {
-                return const KeadaanKosong(ikon: Icons.no_meeting_room, judul: 'Tidak ada ruang kosong',
-                    keterangan: 'Coba jam atau tanggal lain.');
+                return const KeadaanKosong(ikon: Icons.no_meeting_room, judul: 'Tidak ada yang kosong',
+                    keterangan: 'Coba jam lain, durasi lebih pendek, atau tambah rentang tanggal.');
               }
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                JudulBagian('${data.length} ruang kosong'),
-                for (final r in data)
+                JudulBagian(_jamMulai != null
+                    ? '${data.length} ruangan kosong mulai ${_jam(_jamMulai!)}'
+                    : '${data.length} waktu kosong'),
+                for (final c in data)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       child: ListTile(
+                        contentPadding: const EdgeInsets.only(left: 14, right: 4),
                         leading: const CircleAvatar(backgroundColor: Warna.biruMuda,
                             child: Icon(Icons.meeting_room_outlined, color: Warna.biru)),
-                        title: Text(r.nama, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text('${r.gedung} · ${r.kapasitas} kursi${r.fasilitas.isNotEmpty ? ' · ${r.fasilitas}' : ''}'),
-                        trailing: pengguna.bolehBookingRuangan ? const Icon(Icons.chevron_right) : null,
+                        title: Text('${c.ruangan.nama} · ${c.ruangan.kapasitas} kursi',
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${fmt.format(c.tanggal)} · kosong ${c.mulai}–${c.selesai}\n${c.ruangan.gedung}'),
+                        isThreeLine: true,
+                        trailing: IconButton(
+                          tooltip: 'Jadwal ruangan ini',
+                          icon: const Icon(Icons.calendar_month, color: Warna.biru),
+                          onPressed: () => _kalenderRuangan(c.ruangan, c.tanggal),
+                        ),
                         onTap: !pengguna.bolehBookingRuangan
-                            ? null
+                            ? () => _kalenderRuangan(c.ruangan, c.tanggal)
                             : () async {
                                 final ok = await Navigator.push<bool>(context, MaterialPageRoute(
-                                    builder: (_) => BookingFormScreen(ruangan: r, tanggal: _tanggal,
-                                        mulai: _jam(_mulai), selesai: _jam(_selesai))));
+                                    builder: (_) => BookingFormScreen(ruangan: c.ruangan, tanggal: c.tanggal,
+                                        mulai: c.usulMulai, selesai: c.usulSelesai)));
                                 if (ok == true) _cari();
                               },
                       ),
@@ -155,181 +259,8 @@ class _TabPilihWaktuState extends State<_TabPilihWaktu> with AutomaticKeepAliveC
               ]);
             },
           ),
-      ]);
-  }
-}
-
-/// Tab 2: ruangan/gedung sudah diketahui, cari kapan kosongnya (bisa diurutkan).
-class _TabPilihRuangan extends StatefulWidget {
-  const _TabPilihRuangan();
-
-  @override
-  State<_TabPilihRuangan> createState() => _TabPilihRuanganState();
-}
-
-class _TabPilihRuanganState extends State<_TabPilihRuangan> with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  static const _durasi = {30: '30 menit', 60: '1 jam', 90: '1,5 jam', 120: '2 jam', 180: '3 jam', 240: '4 jam'};
-  static const _urut = {'awal': 'Paling cepat', 'lama': 'Kosong paling lama', 'ruang': 'Per ruangan'};
-
-  late final Future<List<Ruangan>> _semuaRuangan = context.read<Sesi>().api.ruangan();
-  String? _gedung;
-  int? _ruangan;
-  DateTimeRange _rentang = DateTimeRange(start: DateTime.now(), end: DateTime.now().add(const Duration(days: 6)));
-  int _menit = 60;
-  String _urutan = 'awal';
-  Future<List<CelahKosong>>? _hasil;
-
-  void _cari() {
-    if (_gedung == null && _ruangan == null) {
-      tampilkanPesan(context, 'Pilih gedung atau ruangan dulu.', galat: true);
-      return;
-    }
-    setState(() {
-      _hasil = context.read<Sesi>().api.waktuKosong(
-          ruangan: _ruangan, gedung: _gedung, dari: _rentang.start, sampai: _rentang.end, durasi: _menit, urut: _urutan);
-    });
-  }
-
-  Future<void> _pilihRentang() async {
-    final r = await showDateRangePicker(
-        context: context,
-        initialDateRange: _rentang,
-        firstDate: DateTime.now().subtract(const Duration(days: 1)),
-        lastDate: DateTime.now().add(const Duration(days: 180)));
-    if (r == null) return;
-    if (r.end.difference(r.start).inDays > 30) {
-      if (mounted) tampilkanPesan(context, 'Rentang maksimal 31 hari.', galat: true);
-      return;
-    }
-    setState(() => _rentang = r);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final pengguna = context.watch<Sesi>().pengguna!;
-    final fmt = DateFormat('d MMM', 'id');
-    return ListView(padding: const EdgeInsets.all(14), children: [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: FutureBuilder<List<Ruangan>>(
-            future: _semuaRuangan,
-            builder: (context, snap) {
-              final semua = snap.data ?? <Ruangan>[];
-              final gedung = {for (final r in semua) r.gedung}.toList()..sort();
-              final ruangan = [for (final r in semua) if (_gedung == null || r.gedung == _gedung) r];
-              return Column(children: [
-                DropdownButtonFormField<String?>(
-                  initialValue: _gedung,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Gedung', prefixIcon: Icon(Icons.apartment)),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('Pilih gedung')),
-                    for (final g in gedung) DropdownMenuItem(value: g, child: Text(g)),
-                  ],
-                  onChanged: (v) => setState(() {
-                    _gedung = v;
-                    _ruangan = null;
-                  }),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int?>(
-                  key: ValueKey(_gedung),
-                  initialValue: _ruangan,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Ruangan', prefixIcon: Icon(Icons.meeting_room_outlined)),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('Semua ruangan di gedung')),
-                    for (final r in ruangan)
-                      DropdownMenuItem(value: r.id, child: Text('${r.nama} · ${r.kapasitas} kursi', overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: (v) => setState(() => _ruangan = v),
-                ),
-                const SizedBox(height: 10),
-                _Pilihan(ikon: Icons.date_range, label: 'Rentang tanggal',
-                    nilai: '${fmt.format(_rentang.start)} – ${fmt.format(_rentang.end)}', onTap: _pilihRentang),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: _menit,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Butuh minimal'),
-                      items: [for (final e in _durasi.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                      onChanged: (v) => setState(() => _menit = v ?? 60),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _urutan,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Urutkan'),
-                      items: [for (final e in _urut.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                      onChanged: (v) {
-                        setState(() => _urutan = v ?? 'awal');
-                        if (_hasil != null) _cari();
-                      },
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(onPressed: _cari, icon: const Icon(Icons.search), label: const Text('Cari waktu kosong')),
-                ),
-              ]);
-            },
-          ),
-        ),
-      ),
-      if (_hasil != null)
-        FutureBuilder<List<CelahKosong>>(
-          future: _hasil,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()));
-            }
-            if (snap.hasError) {
-              return KeadaanKosong(ikon: Icons.cloud_off, judul: 'Gagal mencari', keterangan: '${snap.error}', cobaLagi: _cari);
-            }
-            final data = snap.data!;
-            if (data.isEmpty) {
-              return const KeadaanKosong(ikon: Icons.event_busy, judul: 'Tidak ada waktu kosong',
-                  keterangan: 'Coba rentang tanggal lain atau durasi lebih pendek.');
-            }
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              JudulBagian('${data.length} waktu kosong'),
-              for (final c in data)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(backgroundColor: Warna.biruMuda,
-                          child: Icon(Icons.event_available, color: Warna.biru)),
-                      title: Text('${DateFormat('EEE, d MMM', 'id').format(c.tanggal)} · ${c.mulai}–${c.selesai}',
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${c.ruangan.nama} · ${c.ruangan.gedung} · ${c.durasi}'),
-                      trailing: pengguna.bolehBookingRuangan ? const Icon(Icons.chevron_right) : null,
-                      onTap: !pengguna.bolehBookingRuangan
-                          ? null
-                          : () async {
-                              final ok = await Navigator.push<bool>(context, MaterialPageRoute(
-                                  builder: (_) => BookingFormScreen(ruangan: c.ruangan, tanggal: c.tanggal,
-                                      mulai: c.mulai, selesai: c.selesaiUntuk(_menit))));
-                              if (ok == true) _cari();
-                            },
-                    ),
-                  ),
-                ),
-            ]);
-          },
-        ),
-    ]);
+      ]),
+    );
   }
 }
 
@@ -338,14 +269,19 @@ class _Pilihan extends StatelessWidget {
   final String label;
   final String nilai;
   final VoidCallback onTap;
-  const _Pilihan({required this.ikon, required this.label, required this.nilai, required this.onTap});
+  final VoidCallback? hapus; // tombol x untuk mengosongkan isian opsional
+  const _Pilihan({required this.ikon, required this.label, required this.nilai, required this.onTap, this.hapus});
 
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: InputDecorator(
-          decoration: InputDecoration(labelText: label, prefixIcon: Icon(ikon)),
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: Icon(ikon),
+            suffixIcon: hapus == null ? null : IconButton(icon: const Icon(Icons.close, size: 18), onPressed: hapus),
+          ),
           child: Text(nilai, style: const TextStyle(fontSize: 15)),
         ),
       );
@@ -367,14 +303,31 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   final _keperluan = TextEditingController();
   final _minggu = TextEditingController();
   bool _tetap = false;
-  MataKuliahTerkait? _mk;
+  int? _mkId;          // mata kuliah (opsional, khusus dosen)
+  String? _kelasku;    // kode kelas dari 'Kelasku' (dosen: salah satu kelas yang diampu)
+  bool _ubahKelas = false;
   // Pilihan kelas bertingkat: Kelasku -> Kelas gabungan -> Kelas lain...
   String _pilihanKelas = 'KELASKU';
   KelasRingkas? _kelasLain;
   final List<KelasRingkas> _gabungan = [];
 
   /// Kode kelas utama yang dikirim ke server (null = server memakai bawaan akun).
-  String? _kelasUtama(Pengguna p) => _pilihanKelas == 'LAIN' ? _kelasLain?.kode : (_mk?.kelas ?? p.kelas);
+  String? _kelasUtama(Pengguna p) => _pilihanKelas == 'LAIN' ? _kelasLain?.kode : (_kelasku ?? p.kelas);
+
+  /// Kelas yang diampu dosen (kode -> nama tampil), kalau mata kuliah dipilih hanya kelas untuk MK itu.
+  Map<String, String> _kelasDiampu(Pengguna p) => {
+        for (final m in p.mataKuliahTerkait)
+          if (m.kelas != null && (_mkId == null || m.mkId == _mkId)) m.kelas!: m.kelasTampil ?? m.kelas!,
+      };
+
+  void _gantiMk(Pengguna p, int? id) {
+    setState(() {
+      _mkId = id;
+      final kelas = _kelasDiampu(p);
+      if (!kelas.containsKey(_kelasku)) _kelasku = kelas.length == 1 ? kelas.keys.first : null;
+      _ubahKelas = false;
+    });
+  }
 
   Future<void> _pilihKelas({required bool banyak}) async {
     final hasil = await showModalBottomSheet<List<KelasRingkas>>(
@@ -403,6 +356,9 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     if (_pilihanKelas == 'LAIN' && _kelasLain == null) {
       return tampilkanPesan(context, 'Pilih kelasnya dulu.', galat: true);
     }
+    if (_pilihanKelas == 'GABUNGAN' && _kelasUtama(p) == null) {
+      return tampilkanPesan(context, 'Pilih kelas utama dulu.', galat: true);
+    }
     if (_pilihanKelas == 'GABUNGAN' && _gabungan.isEmpty) {
       return tampilkanPesan(context, 'Pilih minimal satu kelas yang ikut digabung.', galat: true);
     }
@@ -415,12 +371,12 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
         pesan = await api.buatJadwalTetap(
             ruangan: widget.ruangan.id, mulaiTanggal: widget.tanggal, mulai: widget.mulai, selesai: widget.selesai,
             keperluan: _keperluan.text.trim(), jumlahMinggu: int.tryParse(_minggu.text),
-            mataKuliah: _mk?.mkId, kelas: _kelasUtama(p), kelasTambahan: tambahan);
+            mataKuliah: _mkId, kelas: _kelasUtama(p), kelasTambahan: tambahan);
       } else {
         final b = await api.buatBooking(
             ruangan: widget.ruangan.id, tanggal: widget.tanggal, mulai: widget.mulai, selesai: widget.selesai,
-            keperluan: _keperluan.text.trim(), mataKuliah: _mk?.mkId,
-            kelas: _pilihanKelas == 'KELASKU' ? _mk?.kelas : _kelasUtama(p), kelasTambahan: tambahan, antre: antre);
+            keperluan: _keperluan.text.trim(), mataKuliah: _mkId,
+            kelas: _kelasUtama(p), kelasTambahan: tambahan, antre: antre);
         pesan = b.status == 'ANTRE' ? 'Kamu masuk antrean ke-${b.posisiAntrean ?? '?'}.' : 'Booking tersimpan.';
       }
       if (!mounted) return;
@@ -473,49 +429,76 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
         ),
         if (pilihanMk.isNotEmpty) ...[
           const SizedBox(height: 6),
-          DropdownButtonFormField<MataKuliahTerkait?>(
-            initialValue: _mk,
+          DropdownButtonFormField<int?>(
+            initialValue: _mkId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Mata kuliah & kelas (opsional)'),
+            decoration: const InputDecoration(labelText: 'Mata kuliah (opsional)'),
             items: [
               const DropdownMenuItem(value: null, child: Text('Tidak terkait mata kuliah')),
-              for (final m in pilihanMk) DropdownMenuItem(value: m, child: Text(m.label, overflow: TextOverflow.ellipsis)),
+              for (final e in {for (final m in pilihanMk) m.mkId: m.mataKuliah}.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
             ],
-            onChanged: (v) => setState(() => _mk = v),
+            onChanged: (v) => _gantiMk(p, v),
           ),
         ],
         if (p.role == 'DOSEN' || p.kelas != null || p.role == 'ADMIN') ...[
           const SizedBox(height: 10),
-          const Text('Kelas yang memakai', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'KELASKU', label: Text('Kelasku')),
-              ButtonSegment(value: 'GABUNGAN', label: Text('Gabungan')),
-              ButtonSegment(value: 'LAIN', label: Text('Kelas lain')),
-            ],
-            selected: {_pilihanKelas},
-            onSelectionChanged: (v) => setState(() => _pilihanKelas = v.first),
-          ),
-          const SizedBox(height: 6),
-          if (_pilihanKelas == 'KELASKU')
-            Text(p.kelasTampil != null && pilihanMk.isEmpty ? 'Kelas ${p.kelasTampil}' : 'Kelas dari mata kuliah di atas (kalau dipilih).',
-                style: const TextStyle(color: Warna.redup)),
-          if (_pilihanKelas == 'GABUNGAN') ...[
-            Text('Kelas utama: ${_mk?.kelasTampil ?? p.kelasTampil ?? 'pilih mata kuliah di atas'}',
-                style: const TextStyle(color: Warna.redup)),
-            Wrap(spacing: 6, runSpacing: 4, children: [
-              for (final k in _gabungan) Chip(label: Text(k.nama), onDeleted: () => setState(() => _gabungan.remove(k))),
-              ActionChip(avatar: const Icon(Icons.add, size: 18), label: const Text('Tambah kelas'),
-                  onPressed: () => _pilihKelas(banyak: true)),
-            ]),
-          ],
-          if (_pilihanKelas == 'LAIN')
-            OutlinedButton.icon(
-              onPressed: () => _pilihKelas(banyak: false),
-              icon: const Icon(Icons.search),
-              label: Text(_kelasLain?.nama ?? 'Pilih kelas...'),
+          // Mata kuliah sudah menentukan kelasnya (hanya 1 kelas diampu): cukup tampilkan, tidak perlu isi lagi.
+          if (_mkId != null && _kelasDiampu(p).length == 1 && !_ubahKelas)
+            Card(
+              color: Warna.biruMuda,
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.groups_outlined, color: Warna.biru),
+                title: Text('Kelas ${_kelasDiampu(p).values.first}'),
+                subtitle: const Text('Otomatis dari mata kuliah'),
+                trailing: TextButton(onPressed: () => setState(() => _ubahKelas = true), child: const Text('Ubah')),
+              ),
+            )
+          else ...[
+            const Text('Kelas yang memakai', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'KELASKU', label: Text('Kelasku')),
+                ButtonSegment(value: 'GABUNGAN', label: Text('Gabungan')),
+                ButtonSegment(value: 'LAIN', label: Text('Kelas lain')),
+              ],
+              selected: {_pilihanKelas},
+              onSelectionChanged: (v) => setState(() => _pilihanKelas = v.first),
             ),
+            const SizedBox(height: 8),
+            if (_pilihanKelas != 'LAIN' && p.role == 'DOSEN')
+              DropdownButtonFormField<String?>(
+                key: ValueKey('kelasku-$_mkId'),
+                initialValue: _kelasku,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: _pilihanKelas == 'GABUNGAN' ? 'Kelas utama' : 'Kelasku'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Pilih kelas yang diampu')),
+                  for (final e in _kelasDiampu(p).entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => setState(() => _kelasku = v),
+              )
+            else if (_pilihanKelas != 'LAIN')
+              Text(p.kelasTampil != null ? 'Kelas ${p.kelasTampil}' : 'Tidak ada kelas',
+                  style: const TextStyle(color: Warna.redup)),
+            if (_pilihanKelas == 'GABUNGAN')
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(spacing: 6, runSpacing: 4, children: [
+                  for (final k in _gabungan) Chip(label: Text(k.nama), onDeleted: () => setState(() => _gabungan.remove(k))),
+                  ActionChip(avatar: const Icon(Icons.add, size: 18), label: const Text('Tambah kelas'),
+                      onPressed: () => _pilihKelas(banyak: true)),
+                ]),
+              ),
+            if (_pilihanKelas == 'LAIN')
+              OutlinedButton.icon(
+                onPressed: () => _pilihKelas(banyak: false),
+                icon: const Icon(Icons.search),
+                label: Text(_kelasLain?.nama ?? 'Pilih kelas...'),
+              ),
+          ],
         ],
         if (p.bolehBuatJadwalTetap) ...[
           const SizedBox(height: 10),

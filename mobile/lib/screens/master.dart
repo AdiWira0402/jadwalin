@@ -80,6 +80,11 @@ class _DaftarMasterScreenState extends State<DaftarMasterScreen> {
   bool _adaLagi = true;
   bool _memuat = false;
   String? _galat;
+  // Filter (role, kelas, angkatan, ...) dan urutan; pilihannya dikirim server di halaman pertama.
+  final Map<String, String> _saring = {};
+  String? _urut;
+  List<Map<String, dynamic>> _pilihanFilter = [];
+  List<List<dynamic>> _pilihanUrut = [];
 
   ApiClient get _api => context.read<Sesi>().api;
 
@@ -101,8 +106,13 @@ class _DaftarMasterScreenState extends State<DaftarMasterScreen> {
       _galat = null;
     });
     try {
-      final d = await _api.masterDaftar(widget.slug, q: _cari.text.trim(), halaman: _halaman + 1);
+      final d = await _api.masterDaftar(widget.slug,
+          q: _cari.text.trim(), halaman: _halaman + 1, saring: _saring, urut: _urut);
       setState(() {
+        if (d['saringan'] is Map && _pilihanFilter.isEmpty && _pilihanUrut.isEmpty) {
+          _pilihanFilter = [for (final f in d['saringan']['filter']) Map<String, dynamic>.from(f)];
+          _pilihanUrut = [for (final u in d['saringan']['urut']) List<dynamic>.from(u)];
+        }
         if (ulang) _data.clear();
         _data.addAll([for (final x in d['data']) Map<String, dynamic>.from(x)]);
         _halaman++;
@@ -122,9 +132,87 @@ class _DaftarMasterScreenState extends State<DaftarMasterScreen> {
     if (ok == true) _muat(ulang: true);
   }
 
+  Future<void> _bukaFilter() async {
+    final saring = Map<String, String>.from(_saring);
+    String? urut = _urut;
+    final terapkan = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setLembar) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Filter & urutkan', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              const SizedBox(height: 12),
+              if (_pilihanUrut.isNotEmpty) ...[
+                DropdownButtonFormField<String?>(
+                  initialValue: urut,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Urutkan', prefixIcon: Icon(Icons.sort)),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Bawaan')),
+                    for (final u in _pilihanUrut) DropdownMenuItem(value: '${u[0]}', child: Text('${u[1]}')),
+                  ],
+                  onChanged: (v) => setLembar(() => urut = v),
+                ),
+                const SizedBox(height: 12),
+              ],
+              for (final f in _pilihanFilter) ...[
+                DropdownButtonFormField<String?>(
+                  initialValue: saring[f['param']],
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: '${f['label']}'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Semua')),
+                    for (final p in f['pilihan'])
+                      DropdownMenuItem(value: '${p[0]}', child: Text('${p[1]}', overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (v) => setLembar(() => v == null ? saring.remove(f['param']) : saring[f['param']] = v),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => setLembar(() {
+                      saring.clear();
+                      urut = null;
+                    }),
+                    child: const Text('Reset'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Terapkan'))),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (terapkan != true) return;
+    setState(() {
+      _saring
+        ..clear()
+        ..addAll(saring);
+      _urut = urut;
+    });
+    _muat(ulang: true);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.judul), actions: [
+          if (_pilihanFilter.isNotEmpty || _pilihanUrut.isNotEmpty)
+            IconButton(
+              tooltip: 'Filter & urutkan',
+              icon: Badge(
+                isLabelVisible: _saring.isNotEmpty || _urut != null,
+                label: Text('${_saring.length + (_urut != null ? 1 : 0)}'),
+                child: const Icon(Icons.filter_list),
+              ),
+              onPressed: _bukaFilter,
+            ),
           IconButton(tooltip: 'Impor lewat AI', icon: const Icon(Icons.upload_file), onPressed: () => _bukaImporAI(context)),
         ]),
         floatingActionButton: FloatingActionButton(onPressed: () => _buka(null), child: const Icon(Icons.add)),

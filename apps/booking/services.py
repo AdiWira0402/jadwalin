@@ -476,12 +476,14 @@ class BookingService:
         return qs.order_by("kapasitas", "gedung", "nama")
 
     def waktu_kosong_ruangan(self, ruangan_qs, dari, sampai, durasi_menit=60, jam_dari=None, jam_sampai=None,
-                             urut="awal", batas=200):
+                             urut="awal", batas=200, jam_mulai=None):
         """Kebalikan ruang_kosong: ruangannya sudah dipilih, cari KAPAN kosong.
 
         Hasil: list dict {ruangan, tanggal, mulai, selesai, menit}, celah kosong >= durasi_menit di antara
         booking yang menempati slot, dalam jam operasional (dan jam_dari..jam_sampai kalau diisi).
         urut: "awal" (paling cepat), "lama" (celah terpanjang dulu), "ruang" (per nama ruangan).
+        jam_mulai: kalau diisi, hanya celah yang kosong mulai jam itu selama durasi_menit (cara "Pilih Waktu").
+        Setiap hasil juga punya usul_mulai/usul_selesai = jam yang disarankan untuk form booking.
         """
         from datetime import datetime
 
@@ -515,6 +517,14 @@ class BookingService:
             tgl += timedelta(days=1)
         kunci = {"lama": lambda h: (-h["menit"], h["tanggal"], h["mulai"]),
                  "ruang": lambda h: (h["ruangan"].gedung, h["ruangan"].nama, h["tanggal"], h["mulai"])}
+        if jam_mulai is not None:
+            m0 = waktu.menit(jam_mulai)
+            hasil = [h for h in hasil
+                     if waktu.menit(h["mulai"]) <= m0 and waktu.menit(h["selesai"]) >= m0 + durasi_menit]
+        for h in hasil:
+            h["usul_mulai"] = jam_mulai if jam_mulai is not None else h["mulai"]
+            m = waktu.menit(h["usul_mulai"]) + durasi_menit
+            h["usul_selesai"] = min(h["selesai"], datetime.strptime(f"{min(m // 60, 23):02d}:{m % 60:02d}", "%H:%M").time())
         hasil.sort(key=kunci.get(urut, lambda h: (h["tanggal"], h["mulai"], h["ruangan"].nama)))
         return hasil[:batas]
 

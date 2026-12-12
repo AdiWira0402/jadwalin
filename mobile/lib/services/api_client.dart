@@ -138,17 +138,26 @@ class ApiClient {
 
   Future<List<Ruangan>> ruangan() async => [for (final r in await get('ruangan/')) Ruangan.fromJson(r)];
 
-  Future<List<CelahKosong>> waktuKosong(
-      {int? ruangan, String? gedung, required DateTime dari, required DateTime sampai, int durasi = 60, String urut = 'awal'}) async {
+  /// Cari Ruang (v1.2). [jamMulai] kosong = semua waktu kosong; diisi = ruangan kosong mulai jam itu.
+  Future<List<CelahKosong>> waktuKosong({required DateTime dari, DateTime? sampai, int durasi = 100, String? jamMulai,
+      int? ruangan, String? gedung, int kapasitas = 0, String urut = 'awal'}) async {
     final data = await get('waktu-kosong/', {
+      'dari': tgl(dari),
+      if (sampai != null) 'sampai': tgl(sampai),
+      'durasi': '$durasi',
+      if (jamMulai != null) 'jam_mulai': jamMulai,
       if (ruangan != null) 'ruangan': '$ruangan',
       if (gedung != null) 'gedung': gedung,
-      'dari': tgl(dari),
-      'sampai': tgl(sampai),
-      'durasi': '$durasi',
+      if (kapasitas > 0) 'kapasitas': '$kapasitas',
       'urut': urut,
     });
     return [for (final c in data) CelahKosong.fromJson(c)];
+  }
+
+  /// Pemakaian satu ruangan (untuk kalender ruangan).
+  Future<List<Booking>> jadwalRuangan(int id, DateTime dari, DateTime sampai) async {
+    final data = await get('ruangan/$id/jadwal/', {'dari': tgl(dari), 'sampai': tgl(sampai)});
+    return [for (final b in data['jadwal']) Booking.fromJson(b)];
   }
 
   Future<Booking> buatBooking({required int ruangan, required DateTime tanggal, required String mulai,
@@ -185,6 +194,15 @@ class ApiClient {
     final daftar = data is Map ? data['results'] : data;   // API memakai paginasi bawaan DRF
     return [for (final s in daftar) SlotKonsultasi.fromJson(s)];
   }
+
+  Future<List<SlotKonsultasi>> slotSaya() async => [for (final s in await get('konsultasi/saya/')) SlotKonsultasi.fromJson(s)];
+
+  Future<String> bukaSlot(Map<String, dynamic> data) async => (await post('konsultasi/saya/', data))['pesan'];
+
+  Future<List<Map<String, dynamic>>> pesertaSlot(int id) async =>
+      [for (final p in await get('konsultasi/$id/')) Map<String, dynamic>.from(p)];
+
+  Future<String> hapusSlot(int id) async => (await hapus('konsultasi/$id/'))['pesan'];
 
   Future<void> ambilKonsultasi(int id, {String kodeAkses = '', bool antre = false}) =>
       post('konsultasi/$id/ambil/', {'kode_akses': kodeAkses, 'antre': antre});
@@ -256,8 +274,10 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> masterEntitas() async =>
       [for (final e in await get('admin/master/')) Map<String, dynamic>.from(e)];
 
-  Future<Map<String, dynamic>> masterDaftar(String slug, {String q = '', int halaman = 1}) async =>
-      Map<String, dynamic>.from(await get('admin/master/$slug/', {'q': q, 'halaman': '$halaman'}));
+  Future<Map<String, dynamic>> masterDaftar(String slug,
+          {String q = '', int halaman = 1, Map<String, String> saring = const {}, String? urut}) async =>
+      Map<String, dynamic>.from(await get('admin/master/$slug/',
+          {'q': q, 'halaman': '$halaman', ...saring, if (urut != null) 'urut': urut}));
 
   Future<Map<String, dynamic>> masterForm(String slug, int? id) async =>
       Map<String, dynamic>.from(await get(id == null ? 'admin/master/$slug/baru/' : 'admin/master/$slug/$id/'));
